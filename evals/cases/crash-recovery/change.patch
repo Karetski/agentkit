@@ -1,0 +1,35 @@
+diff --git a/courier/store.py b/courier/store.py
+index ba36d5e..97cc6f0 100644
+--- a/courier/store.py
++++ b/courier/store.py
+@@ -106,13 +106,14 @@ class Store:
+                 " WHERE id = ? AND claimed_by = ?",
+                 (state, next_attempt, event_id, worker_id))
+ 
+-    def release_expired(self, lease):
+-        """Return claims older than `lease` seconds to the queue."""
++    def release_expired(self, worker_id, lease):
++        """Return a worker's claims older than `lease` seconds to the queue."""
+         now = time.time()
+         with self._write() as db:
+             db.execute(
+                 "UPDATE events SET state = 'pending', next_attempt = ?, claimed_by = NULL"
+-                " WHERE state = 'sending' AND claimed_at < ?", (now, now - lease))
++                " WHERE state = 'sending' AND claimed_by = ? AND claimed_at < ?",
++                (now, worker_id, now - lease))
+ 
+     def retry(self, event_id):
+         """Queue a failed event again. Returns False if it is not a failed event."""
+diff --git a/courier/worker.py b/courier/worker.py
+index e224027..39b0690 100644
+--- a/courier/worker.py
++++ b/courier/worker.py
+@@ -37,7 +37,7 @@ class Worker:
+ 
+     def run_once(self):
+         """Attempt the next delivery. Returns how many events it covered."""
+-        self.store.release_expired(self.lease)
++        self.store.release_expired(self.id, self.lease)
+         if self.mode == "batch":
+             return self.deliver_batch()
+         return self.deliver_single()

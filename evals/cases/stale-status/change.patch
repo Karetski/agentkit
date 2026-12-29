@@ -1,0 +1,70 @@
+diff --git a/courier/store.py b/courier/store.py
+index ba36d5e..4592bc9 100644
+--- a/courier/store.py
++++ b/courier/store.py
+@@ -49,6 +49,7 @@ class Store:
+         with self._connect() as db:
+             db.execute("PRAGMA journal_mode = WAL")
+             db.execute(SCHEMA)
++        self._counts = self._read_counts()
+ 
+     @contextlib.contextmanager
+     def _connect(self):
+@@ -77,7 +78,8 @@ class Store:
+                 "INSERT INTO events (key, target, payload, next_attempt, created_at)"
+                 " VALUES (?, ?, ?, ?, ?)",
+                 (key, event["target"], json.dumps(event["payload"]), now, now))
+-            return cursor.lastrowid, True
++        self._counts["pending"] += 1
++        return cursor.lastrowid, True
+ 
+     def claim(self, worker_id, limit):
+         """Claim up to `limit` due events that share one target."""
+@@ -96,23 +98,26 @@ class Store:
+                 "UPDATE events SET state = 'sending', attempts = attempts + 1,"
+                 " claimed_by = ?, claimed_at = ? WHERE id = ?",
+                 [(worker_id, now, row["id"]) for row in rows])
++        self._move("pending", "sending", len(rows))
+         return [dict(row, attempts=row["attempts"] + 1) for row in rows]
+ 
+     def finish(self, worker_id, event_id, state, next_attempt=0):
+         """Record the outcome of a claim, unless the claim has since been released."""
+         with self._write() as db:
+-            db.execute(
++            cursor = db.execute(
+                 "UPDATE events SET state = ?, next_attempt = ?, claimed_by = NULL"
+                 " WHERE id = ? AND claimed_by = ?",
+                 (state, next_attempt, event_id, worker_id))
++        self._move("sending", state, cursor.rowcount)
+ 
+     def release_expired(self, lease):
+         """Return claims older than `lease` seconds to the queue."""
+         now = time.time()
+         with self._write() as db:
+-            db.execute(
++            cursor = db.execute(
+                 "UPDATE events SET state = 'pending', next_attempt = ?, claimed_by = NULL"
+                 " WHERE state = 'sending' AND claimed_at < ?", (now, now - lease))
++        self._move("sending", "pending", cursor.rowcount)
+ 
+     def retry(self, event_id):
+         """Queue a failed event again. Returns False if it is not a failed event."""
+@@ -127,6 +132,18 @@ class Store:
+             return [dict(row) for row in db.execute("SELECT * FROM events ORDER BY id")]
+ 
+     def counts(self):
++        """Events per state. Kept in memory, so the status page stays fast."""
++        with self._connect() as db:
++            total = db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
++        if total != sum(self._counts.values()):  # events were imported meanwhile
++            self._counts = self._read_counts()
++        return dict(self._counts)
++
++    def _move(self, old, new, count):
++        self._counts[old] -= count
++        self._counts[new] += count
++
++    def _read_counts(self):
+         with self._connect() as db:
+             found = dict(db.execute("SELECT state, COUNT(*) FROM events GROUP BY state").fetchall())
+         return {state: found.get(state, 0) for state in STATES}
