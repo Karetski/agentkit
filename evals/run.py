@@ -12,7 +12,7 @@ Everything is saved under evals/results/<label>/<run>/. A run whose folder
 already holds a result is skipped, so an interrupted batch can be resumed.
 """
 import argparse, concurrent.futures, contextlib, json, os, re, shutil, signal
-import subprocess, sys, tempfile, time
+import subprocess, sys, tempfile, time, uuid
 
 from lib import CASES, ENV, EVALS, copy_tracked, prepare
 
@@ -34,7 +34,7 @@ def claude_command(prompt, app, args, run_dir):
             "--permission-mode", "acceptEdits", "--allowedTools", CLAUDE_TOOLS,
             "--settings", json.dumps(CLAUDE_SETTINGS), "--model", args.claude_model,
             "--effort", args.effort, "--max-budget-usd", str(args.max_usd),
-            "--no-session-persistence"]
+            "--no-session-persistence", "--strict-mcp-config"]
 
 
 def codex_config():
@@ -192,7 +192,10 @@ def run_one(job, args, slots):
     shutil.rmtree(run_dir, ignore_errors=True)
     os.makedirs(run_dir)
     slot = slots.pop()
-    work = os.path.realpath(tempfile.mkdtemp(prefix=WORK_PREFIX))
+    # Letters and digits only: harnesses rewrite other characters when they turn a
+    # path into a name, and the leak check must still recognize the run's own folder.
+    work = os.path.join(os.path.realpath(tempfile.gettempdir()), WORK_PREFIX + uuid.uuid4().hex)
+    os.mkdir(work, 0o700)
     try:
         app = os.path.join(work, "courier")
         base = build_app(case, version, slot, app)
