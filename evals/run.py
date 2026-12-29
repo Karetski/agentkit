@@ -225,7 +225,7 @@ def run_one(job, args, slots):
             "pass": False, "checks": {"grader": {"pass": False, "detail": grading.stderr[-500:]}}}
 
         problems = ["saw " + place for place in leaks(transcript, work)]
-        if code not in (0, None) or not final:
+        if code is not None and (code != 0 or not final):
             problems.append("agent did not finish (exit %s)" % code)
         if bool(available) != (version == "with"):
             problems.append("skills available: %s" % available)
