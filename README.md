@@ -21,7 +21,10 @@ untested.
 │   ├── wire-drift-reminder.py        # a PostToolUse nudge
 │   ├── test_wire_drift.py            # its tests
 │   └── settings.hook.example.json    # how to wire it into either harness
-├── .github/workflows/    # CI: runs validate.py and the hook tests
+├── .github/workflows/    # CI: runs validate.py and the tests
+├── install.py            # wires the repo into Claude Code and Codex
+├── test_install.py       # its tests
+├── evals/                # measures whether the skills and conduct help
 ├── validate.py           # mechanical checks over the repo
 └── README.md
 ```
@@ -31,14 +34,22 @@ work matches its description.
 
 ## Install
 
-Open your agent **in this directory** and ask it to wire everything up as below.
-Run `python3 validate.py` first, and restart the harness afterwards.
+```sh
+python3 install.py --dry-run     # show every change, write nothing
+python3 install.py               # apply it, then restart the harness
+python3 install.py --check       # exit 1 if something is missing or stale
+python3 install.py --uninstall   # take out what it added
+```
 
 | | Claude Code | Codex |
 |---|---|---|
-| Skills: symlink each `skills/<name>` into | `~/.claude/skills/` | `~/.agents/skills/` |
-| Conduct | one `@`-import line for this repo's `AGENTS.md` in `~/.claude/CLAUDE.md` | a copy of `AGENTS.md` inside `~/.codex/AGENTS.md`, since Codex documents no import; refresh it when the source changes |
-| Hook: merge `hooks/settings.hook.example.json`, with the real path, into | `~/.claude/settings.json` | `~/.codex/hooks.json`, then trust it through `/hooks` |
+| Skills, linked | `~/.claude/skills/<name>` | `~/.agents/skills/<name>` |
+| Conduct | an `@`-import line in `~/.claude/CLAUDE.md` | a copy in a marked block of `~/.codex/AGENTS.md`, since Codex documents no import |
+| Hook | `~/.claude/settings.json` | `~/.codex/hooks.json`; trust it through `/hooks`, or Codex skips it |
+
+Everything else in those files is kept, and each is backed up once before its first
+change. Run it again after adding or removing a skill, or after editing `AGENTS.md`:
+linked skills update by themselves, but the Codex copy of the conduct does not.
 
 Codex hides skill descriptions from the model by default, so it chooses skills by
 name alone. To show them, set this in `~/.codex/config.toml`:
@@ -139,10 +150,10 @@ is what makes it a source of truth rather than a pile:
 
 | Add | Put it in | Wire it up |
 |---|---|---|
-| a skill | `skills/<name>/SKILL.md` (+ `references/`) | symlink into `~/.claude/skills/` and `~/.agents/skills/` |
+| a skill | `skills/<name>/SKILL.md` (+ `references/`) | run `install.py` |
 | a subagent | `agents/<name>.md` | symlink into `~/.claude/agents/` (Claude Code only) |
-| a hook | `hooks/<script>` + a settings snippet | merge into `~/.claude/settings.json` and `~/.codex/hooks.json` |
-| always-on conduct | `AGENTS.md` | import (`@`-line) into `~/.claude/CLAUDE.md`; copy into `~/.codex/AGENTS.md` |
+| a hook | `hooks/<script>` + a settings snippet | extend `install.py`, which adds the existing hook |
+| always-on conduct | `AGENTS.md` | run `install.py` |
 
 ## Applying the skills to a project
 
