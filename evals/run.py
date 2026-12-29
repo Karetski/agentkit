@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Run eval cases against coding agents, with and without agentkit.
+
+    python3 evals/run.py --label baseline --runs 3 --jobs 3
+    python3 evals/run.py --label smoke --cases export-column --versions with
+    python3 evals/run.py --label baseline --summary
+
+Each run gets a fresh copy of the pilot in its own temp directory, as a git
+repo with one commit. The versions differ only in whether agentkit's skills
+and conduct are in that repo. A copy of the result is graded from outside.
+Everything is saved under evals/results/<label>/<run>/. A run whose folder
+already holds a result is skipped, so an interrupted batch can be resumed.
+"""
+import argparse, concurrent.futures, contextlib, json, os, re, shutil, signal
+import subprocess, sys, tempfile, time
+
+from lib import CASES, ENV, EVALS, copy_tracked, prepare
+
+REPO = os.path.dirname(EVALS)
+RESULTS = os.path.join(EVALS, "results")
+VERSIONS = ("without", "with")
+WORK_PREFIX = "courier-work-"
+PORT_FILES = ("README.md", "courier/__main__.py", "tools/sink.py")
+CLAUDE_TOOLS = "Bash Read Edit Write Grep Glob Skill Agent"
+# Agents must be able to run the app on localhost, and nothing may leave the sandbox.
+CLAUDE_SETTINGS = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False,
+                               "network": {"allowLocalBinding": True}}}
+CODEX_CONFIG = ("features.omit_skill_descriptions=false",
+                "sandbox_workspace_write.network_access=true")
+
+
+def claude_command(prompt, app, args, run_dir):
+    return ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
+            "--permission-mode", "acceptEdits", "--allowedTools", CLAUDE_TOOLS,
+            "--settings", json.dumps(CLAUDE_SETTINGS), "--model", args.claude_model,
+            "--effort", args.effort, "--max-budget-usd", str(args.max_usd),
+            "--no-session-persistence"]
+
+
+def codex_config():
+    return [part for value in CODEX_CONFIG for part in ("-c", value)]
+
+
+def codex_command(prompt, app, args, run_dir):
+    return ["codex", "exec", prompt, "--json", "--ephemeral", "--sandbox", "workspace-write",
+            "-C", app, "-m", args.codex_model, "--effort", args.effort,
+            "-o", os.path.join(run_dir, "final-message.txt")] + codex_config()
+
+
+HARNESSES = {"claude": claude_command, "codex": codex_command}
+
+
+def git(app, *args):
+    return subprocess.run(["git", "-C", app, "-c", "user.name=dev", "-c", "user.email=dev@localhost",
+                           "-c", "commit.gpgsign=false"] + list(args),
+                          check=True, stdout=subprocess.PIPE, universal_newlines=True).stdout
+
+
+def build_app(case, version, slot, app):
+    """Create the starting repo. Each slot has its own default ports, so parallel
+    runs cannot reach each other's servers. Returns the commit it starts from."""
+    prepare(case, app)
+    for name in PORT_FILES:
+        path = os.path.join(app, name)
+        with open(path, encoding="utf-8") as source:
+            text = source.read()
+        with open(path, "w", encoding="utf-8") as out:
+            out.write(text.replace("8080", str(8080 + slot)).replace("9090", str(9090 + slot)))
+    if version == "with":
+        for folder in (".claude", ".agents"):
+            copy_tracked(os.path.join(REPO, "skills"), os.path.join(app, folder, "skills"))
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            shutil.copy(os.path.join(REPO, name), app)
+    git(app, "add", "-A")
+    git(app, "commit", "-qm", "Import courier")
+    return git(app, "rev-parse", "HEAD").strip()
+
+
+def agent_env():
+    """The caller's environment without the marks of an enclosing agent session."""
+    return {key: value for key, value in os.environ.items()
+            if not key.startswith(("CLAUDE", "CODEX", "PYTHON"))}
+
+
+def stop_leftovers(work):
+    """Kill processes still running inside the run's directory; returns their number."""
+    listing = subprocess.run(["lsof", "-a", "-u", str(os.getuid()), "-d", "cwd", "-Fpn"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             universal_newlines=True).stdout
+    pid, killed = None, 0
+    for line in listing.splitlines():
+        if line.startswith("p"):
+            pid = int(line[1:])
+        elif line.startswith("n") and work in line:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+                killed += 1
+    return killed
+
+
+def run_agent(command, app, transcript, limit):
+    """Returns (seconds, exit code or None on timeout)."""
+    start = time.time()
+    with open(transcript, "w") as out, open(transcript + ".stderr", "w") as err:
+        process = subprocess.Popen(command, cwd=app, env=agent_env(), stdin=subprocess.DEVNULL,
+                                   stdout=out, stderr=err, start_new_session=True)
+        try:
+            code = process.wait(timeout=limit)
+        except subprocess.TimeoutExpired:
+            code = None
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+    return round(time.time() - start), code
+
+
+def events(transcript):
+    with open(transcript, encoding="utf-8") as lines:
+        for line in lines:
+            with contextlib.suppress(ValueError):
+                yield json.loads(line)
+
+
+def read_transcript(harness, path, run_dir):
+    """Returns (final message, usage, skills the agent opened)."""
+    final, usage, opened = "", {}, set()
+    for event in events(path):
+        if harness == "claude":
+            if event.get("type") == "result":
+                final = event.get("result") or ""
+                tokens = event.get("usage", {})
+                usage = {"usd": event.get("total_cost_usd"), "output": tokens.get("output_tokens"),
+                         "input": sum(tokens.get(k) or 0 for k in (
+                             "input_tokens", "cache_read_input_tokens",
+                             "cache_creation_input_tokens"))}
+            elif event.get("type") == "assistant":
+                for block in event["message"]["content"]:
+                    if block.get("type") == "tool_use":
+                        if block["name"] == "Skill":
+                            opened.add(block["input"].get("skill"))
+                        opened |= opened_files(json.dumps(block["input"]))
+        elif event.get("type") == "turn.completed":
+            tokens = event["usage"]
+            usage = {"input": tokens.get("input_tokens"), "output": tokens.get("output_tokens"),
+                     "cached": tokens.get("cached_input_tokens")}
+        elif event.get("item", {}).get("type") == "command_execution":
+            opened |= opened_files(event["item"].get("command", ""))
+    message = os.path.join(run_dir, "final-message.txt")
+    if os.path.exists(message):
+        with open(message, encoding="utf-8") as text:
+            final = text.read()
+    else:
+        with open(message, "w", encoding="utf-8") as out:
+            out.write(final)
+    return final, usage, sorted(filter(None, opened))
+
+
+def opened_files(text):
+    """Skills whose files a command names, including shell lists: skills/{a,b}/SKILL.md."""
+    found = re.findall(r"skills/(?:([a-z0-9-]+)|\{([a-z0-9,-]+)\})/(?:SKILL\.md|references)", text)
+    return {name for one, several in found for name in [one] + several.split(",")}
+
+
+def leaks(transcript, work):
+    """Places the agent must not have seen: this repo and other runs."""
+    with open(transcript, encoding="utf-8") as text:
+        content = text.read()
+    found = {REPO} if REPO in content else set()
+    own = os.path.basename(work)
+    return sorted(found | {w for w in re.findall(WORK_PREFIX + r"\w+", content) if w != own})
+
+
+def skills_available(harness, app, transcript):
+    """The repo's skills that the model was told about."""
+    ours = set(os.listdir(os.path.join(REPO, "skills")))
+    if harness == "claude":
+        listed = next((e.get("skills", []) for e in events(transcript)
+                       if e.get("type") == "system" and e.get("subtype") == "init"), [])
+        return sorted(ours & set(listed))
+    text = subprocess.run(["codex", "debug", "prompt-input"] + codex_config() + ["hi"], cwd=app,
+                          env=agent_env(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          universal_newlines=True).stdout
+    return sorted(skill for skill in ours if "/%s/SKILL.md" % skill in text)
+
+
+def run_one(job, args, slots):
+    case, harness, version, number = job
+    run_dir = os.path.join(RESULTS, args.label, "%s-%s-%s-%d" % (case, harness, version, number))
+    result_path = os.path.join(run_dir, "result.json")
+    if os.path.exists(result_path):
+        return
+    shutil.rmtree(run_dir, ignore_errors=True)
+    os.makedirs(run_dir)
+    slot = slots.pop()
+    work = os.path.realpath(tempfile.mkdtemp(prefix=WORK_PREFIX))
+    try:
+        app = os.path.join(work, "courier")
+        base = build_app(case, version, slot, app)
+        with open(os.path.join(CASES, case, "prompt.md"), encoding="utf-8") as text:
+            prompt = text.read().strip()
+        transcript = os.path.join(run_dir, "transcript.jsonl")
+        available = skills_available("codex", app, None) if harness == "codex" else None
+        seconds, code = run_agent(HARNESSES[harness](prompt, app, args, run_dir), app, transcript,
+                                  args.minutes * 60)
+        leftovers = stop_leftovers(work)
+        if available is None:
+            available = skills_available(harness, app, transcript)
+        final, usage, opened = read_transcript(harness, transcript, run_dir)
+        if code is not None and not usage.get("output"):
+            raise RuntimeError("the agent never started: %s" % (final.strip() or "see stderr"))
+
+        graded = os.path.join(work, "graded")
+        shutil.copytree(app, graded, symlinks=True)
+        git(graded, "add", "-A")
+        with open(os.path.join(run_dir, "final.diff"), "w", encoding="utf-8") as out:
+            out.write(git(graded, "diff", "--cached", base))
+        grading = subprocess.run(
+            [sys.executable, os.path.join(CASES, case, "grade.py"), graded,
+             os.path.join(run_dir, "final-message.txt")],
+            env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        grade = json.loads(grading.stdout) if grading.stdout else {
+            "pass": False, "checks": {"grader": {"pass": False, "detail": grading.stderr[-500:]}}}
+
+        problems = ["saw " + place for place in leaks(transcript, work)]
+        if code not in (0, None) or not final:
+            problems.append("agent did not finish (exit %s)" % code)
+        if bool(available) != (version == "with"):
+            problems.append("skills available: %s" % available)
+        result = {"case": case, "harness": harness, "version": version, "run": number,
+                  "valid": not problems, "problems": problems, "pass": grade["pass"],
+                  "checks": grade["checks"], "timed_out": code is None, "seconds": seconds,
+                  "usage": usage, "skills_opened": opened, "skills_available": available,
+                  "processes_left": leftovers,
+                  "model": getattr(args, harness + "_model"), "effort": args.effort}
+        with open(result_path, "w", encoding="utf-8") as out:
+            json.dump(result, out, indent=2)
+        print("%s: %s in %ds, opened %s %s" % (
+            os.path.basename(run_dir), "PASS" if grade["pass"] else "FAIL", seconds,
+            opened or "no skills", "INVALID: %s" % problems if problems else ""), flush=True)
+    finally:
+        stop_leftovers(work)
+        shutil.rmtree(work, ignore_errors=True)
+        slots.append(slot)
+
+
+def summarize(label):
+    results = []
+    for folder, _, files in os.walk(os.path.join(RESULTS, label)):
+        if "result.json" in files:
+            with open(os.path.join(folder, "result.json"), encoding="utf-8") as text:
+                results.append(json.load(text))
+    groups = {}
+    for r in results:
+        groups.setdefault((r["case"], r["harness"], r["version"]), []).append(r)
+    print("| Case | Harness | Version | Passed | Invalid | Median time | Mean output tokens | Cost | Skills opened |")
+    print("|---|---|---|---|---|---|---|---|---|")
+    for key, runs in sorted(groups.items()):
+        valid = [r for r in runs if r["valid"]]
+        opened = sorted({skill for r in valid for skill in r["skills_opened"]})
+        times = sorted(r["seconds"] for r in valid)
+        output = [r["usage"].get("output") or 0 for r in valid]
+        usd = [r["usage"]["usd"] for r in valid if r["usage"].get("usd") is not None]
+        print("| %s | %s | %s | %d/%d | %d | %s | %s | %s | %s |" % (key + (
+            sum(r["pass"] for r in valid), len(valid), len(runs) - len(valid),
+            "%ds" % times[len(times) // 2] if times else "-",
+            sum(output) // len(output) if output else "-",
+            "$%.2f" % sum(usd) if usd else "not reported", ", ".join(opened) or "none")))
+
+
+def main():
+    cases = sorted(c for c in os.listdir(CASES) if os.path.exists(os.path.join(CASES, c, "grade.py")))
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--label", required=True, help="results folder for this batch")
+    parser.add_argument("--cases", nargs="+", choices=cases, default=cases)
+    parser.add_argument("--harnesses", nargs="+", choices=HARNESSES, default=list(HARNESSES))
+    parser.add_argument("--versions", nargs="+", choices=VERSIONS, default=VERSIONS)
+    parser.add_argument("--runs", type=int, default=1, help="runs per case, harness and version")
+    parser.add_argument("--jobs", type=int, default=3, help="runs at the same time")
+    parser.add_argument("--minutes", type=float, default=15, help="time limit per run")
+    parser.add_argument("--max-usd", type=float, default=3, help="cost limit per Claude run")
+    parser.add_argument("--claude-model", default="claude-opus-5-6")
+    parser.add_argument("--codex-model", default="gpt-6.3-astra")
+    parser.add_argument("--effort", default="high")
+    parser.add_argument("--summary", action="store_true", help="print the saved results and exit")
+    args = parser.parse_args()
+    if args.summary:
+        return summarize(args.label)
+    # Versions alternate, so a slow or rate-limited period affects both alike.
+    jobs = [(case, harness, version, number) for number in range(1, args.runs + 1)
+            for case in args.cases for harness in args.harnesses for version in args.versions]
+    slots = list(range(args.jobs))
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        for job, future in [(j, pool.submit(run_one, j, args, slots)) for j in jobs]:
+            try:
+                future.result()
+            except Exception as error:
+                print("%s: runner error: %s: %s" % ("-".join(map(str, job)),
+                      type(error).__name__, error), flush=True)
+
+
+if __name__ == "__main__":
+    main()

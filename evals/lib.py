@@ -11,11 +11,20 @@ SETTLE_SECONDS = 20
 
 def prepare(case, dest):
     """Copy the pilot to `dest` and apply the case's planted change, if it has one."""
-    shutil.copytree(PILOT, dest, ignore=shutil.ignore_patterns("__pycache__", "data"))
+    copy_tracked(PILOT, dest)
     subprocess.run(["git", "init", "-q", dest], check=True)
     change = os.path.join(CASES, case, "change.patch")
     if os.path.exists(change):
         apply_patch(dest, change)
+
+
+def copy_tracked(source, dest):
+    """Copy only the files git tracks, so local leftovers never reach a run."""
+    names = subprocess.run(["git", "ls-files", "-z"], cwd=source, check=True,
+                           stdout=subprocess.PIPE, universal_newlines=True).stdout
+    for name in filter(None, names.split("\0")):
+        os.makedirs(os.path.dirname(os.path.join(dest, name)), exist_ok=True)
+        shutil.copy(os.path.join(source, name), os.path.join(dest, name))
 
 
 def apply_patch(app, patch):

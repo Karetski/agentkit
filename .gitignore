@@ -10,3 +10,6 @@
 *~
 .idea/
 .vscode/
+
+# Eval transcripts and grades
+evals/results/
