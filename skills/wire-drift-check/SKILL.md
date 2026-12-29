@@ -22,6 +22,10 @@ by convention: an unenforced mirror is a future drift, so a missing
 check is itself a finding. The roundtrip coverage in step 3 is
 black-box behavioral testing applied to the boundary.
 
+Unless you are already in a subagent, run this check in a fresh one if
+one is available, so the files it reads stay out of the main
+conversation; otherwise do it in this session.
+
 ## What this skill does
 
 First, identify the boundary the change touches and its source of
@@ -94,9 +98,9 @@ pre-commit hook or CI job, enforces them on *every* change with zero judgment.
 When you find one of these gaps, the durable fix is to add that check, not to
 re-run this skill next time.
 
-This repo ships a companion `PostToolUse` hook
+The agentkit repo ships a companion post-edit hook
 (`hooks/wire-drift-reminder.sh`, with an example wiring in
-`hooks/settings.hook.example.json` to merge into your `~/.claude/settings.json`)
+`hooks/settings.hook.example.json` to merge into your harness's hook config)
 that fires the *reminder* automatically the moment a contract/schema source
 (`.proto`, `.graphql`, `schema.*`, …) is edited — so the nudge itself is
 mechanical once wired, even before you add the project's own codegen check. This

@@ -15,6 +15,10 @@ hope. It grounds itself in the project's own rubric first and a
 built-in fallback rubric second, and it names the specialized checks
 (drift, hot-path budget, deletion) a change may also warrant.
 
+Unless you are already in a subagent, run this review in a fresh one if
+one is available, so the files it reads stay out of the main
+conversation; otherwise do it in this session.
+
 ## What this skill does
 
 1. **Locate and re-read the project's principles at the start of each
@@ -90,13 +94,13 @@ A principle-anchored review, one short paragraph per principle the
 change actually engages with. Skip principles that don't apply. End
 with a single-line verdict: ship / revise / reject.
 
-## Relation to built-in review
+## Relation to a general code review
 
-This complements, rather than replaces, Claude Code's bundled `/code-review`
-(correctness bugs plus reuse/simplification/efficiency cleanup). Run `/code-review`
-for *defects*; run this for *design and principle alignment* against the project's
-own stated rubric. They layer — the built-in does the mechanical heavy lifting, this
-adds your house standards on top.
+This complements, rather than replaces, a general code review, including any
+review command your harness bundles. Use that for *defects*; use this for
+*design and principle alignment* against the project's own stated rubric. They
+layer — the general review does the mechanical heavy lifting, this adds your
+house standards on top.
 
 ## See also
 

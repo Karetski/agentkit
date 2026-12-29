@@ -52,6 +52,10 @@ Keep the bounded-work / no-blocking-IO / no-unbounded-scan checks everywhere;
 treat the zero-allocation, arena-layout, and boxed-trait-object items as
 systems-specific and skip them on a GC-language path.
 
+Unless you are already in a subagent, run this audit in a fresh one if
+one is available, so the files it reads stay out of the main
+conversation; otherwise do it in this session.
+
 ## What this skill does
 
 1. **Establish the budget and the path.** State the budget explicitly

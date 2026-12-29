@@ -18,6 +18,10 @@ ground it: a complected type — one that braids state, identity,
 lifecycle, and behavior — is un-braided by deletion, not addition; and
 a helper that doesn't earn its existence is a deletion, not a rename.
 
+Unless you are already in a subagent, run this audit in a fresh one if
+one is available, so the files it reads stay out of the main
+conversation; otherwise do it in this session.
+
 ## What this skill does
 
 1. Read the named code (a file, a module, a function, or the most
@@ -79,14 +83,15 @@ If the user has framed the request as "make this work" rather than
 "make this smaller," do nothing and say so. Forced simplification
 during a debugging session is how regressions ship.
 
-## Relation to built-in review
+## Relation to a general cleanup
 
-Distinct from Claude Code's bundled `/simplify` (broad reuse / simplification /
-efficiency / altitude cleanup that also *applies* its fixes). This skill is
-narrower and deliberately hands-off: **deletion-only, ranked by lines removed,
-and it never edits** — it produces a removal list you act on. Reach for `/simplify`
-to clean up and auto-fix; reach for this when you specifically want the case for
-*deleting* code, made explicitly and without additions.
+Distinct from a general cleanup pass (broad reuse / simplification / efficiency
+work that also *applies* its fixes), including any such command your harness
+bundles. This skill is narrower and deliberately hands-off: **deletion-only,
+ranked by lines removed, and it never edits** — it produces a removal list you
+act on. Reach for a cleanup pass to tidy and auto-fix; reach for this when you
+specifically want the case for *deleting* code, made explicitly and without
+additions.
 
 ## See also
 
