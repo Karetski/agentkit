@@ -3,13 +3,14 @@
 A personal **source of truth for Claude Code configuration** — kept as a
 plain, symlink-friendly repo (dotfiles style), not a plugin. It holds more than
 a list of skills: reusable `skills/` you drop into `~/.claude/skills/`, a
-canonical `CLAUDE.md` of always-on conduct you import into `~/.claude/CLAUDE.md`,
+canonical `AGENTS.md` of always-on conduct you import into `~/.claude/CLAUDE.md`,
 and a `hooks/` script you wire into `settings.json`. Room to grow into `agents/`
 and `output-styles/` as the config expands.
 
 ```
 .
-├── CLAUDE.md             # always-on coding conduct (single source)
+├── AGENTS.md             # always-on coding conduct (single source)
+├── CLAUDE.md             # one line: imports AGENTS.md
 ├── skills/               # knowledge + workflows, loaded on demand
 │   └── <name>/SKILL.md   #   (+ optional references/ for detail)
 ├── hooks/
@@ -28,7 +29,7 @@ matches the work.
 
 This repo is its own installer: open Claude Code **in this directory** and ask it
 to wire everything up — symlink every `skills/` directory into `~/.claude/skills/`,
-import this repo's `CLAUDE.md` into `~/.claude/CLAUDE.md` (an `@`-import line, not a
+import this repo's `AGENTS.md` into `~/.claude/CLAUDE.md` (an `@`-import line, not a
 copy), and merge the `hooks/` snippet into `~/.claude/settings.json` with the hook
 command pointed at this repo. Run `python3 validate.py` first, then restart Claude
 Code so it picks up the new skills and hook.
@@ -41,7 +42,7 @@ reach for ([source](https://code.claude.com/docs/en/features-overview)):
 
 | Mechanism | Use it for | Loads | Determinism | Here |
 |---|---|---|---|---|
-| **CLAUDE.md** | "Always do X" conduct and conventions that apply to *all* work | Every session | Model interprets | this repo's `CLAUDE.md` |
+| **CLAUDE.md** | "Always do X" conduct and conventions that apply to *all* work | Every session | Model interprets | this repo's `AGENTS.md` |
 | **Skill** | On-demand knowledge or a workflow you trigger with `/name` | When invoked or matched | Model interprets | `skills/*` |
 | **Subagent** (`context: fork`) | Work that reads many files but should return only a verdict, keeping your main context clean | When delegated | Model interprets, isolated | the four review verbs |
 | **Hook** | A guardrail or reaction that must fire *every* time, no thinking required | On its event | Guaranteed | `wire-drift-reminder` |
@@ -55,7 +56,7 @@ mechanism that fits it.
 
 ## The skills
 
-Conduct that governs *all* work is always-on in [`CLAUDE.md`](CLAUDE.md), not a skill (see *Making conduct always-on*). The skills below load on demand.
+Conduct that governs *all* work is always-on in [`AGENTS.md`](AGENTS.md), not a skill (see *Making conduct always-on*). The skills below load on demand.
 
 **Standards** — ambient guidance on what good code looks like, while you write and review:
 
@@ -93,7 +94,7 @@ applied to the collection itself.
 
 | Situation | Skill |
 |---|---|
-| Starting any coding task; handing off a diff | always-on via `CLAUDE.md` |
+| Starting any coding task; handing off a diff | always-on via `AGENTS.md` |
 | Proposing a new type / module / interface / config key | `architecture-canon` |
 | Writing/reviewing one function; picking an error strategy | `function-shape` |
 | Writing/placing a test | `behavioral-testing` |
@@ -107,10 +108,10 @@ applied to the collection itself.
 ## Making conduct always-on
 
 The coding conduct governs *all* work, so it lives always-on in this repo's
-[`CLAUDE.md`](CLAUDE.md) rather than as a maybe-loaded skill. Import it — don't
+[`AGENTS.md`](AGENTS.md) rather than as a maybe-loaded skill. Import it — don't
 copy it — into your `~/.claude/CLAUDE.md` (all projects) or a project `./CLAUDE.md`
 (shared with the team) by adding a single `@`-import line pointing at this repo's
-`CLAUDE.md`. One canonical file, imported wherever it's needed, so the conduct
+`AGENTS.md`. One canonical file, imported wherever it's needed, so the conduct
 can't drift into two copies — the docs' rule is "always do X" belongs in
 CLAUDE.md, reference and workflows in skills.
 
@@ -124,7 +125,7 @@ is what makes it a source of truth rather than a pile:
 | a skill | `skills/<name>/SKILL.md` (+ `references/`) | symlink into `~/.claude/skills/` |
 | a subagent | `agents/<name>.md` | symlink into `~/.claude/agents/` |
 | a hook | `hooks/<script>` + a settings snippet | merge into `~/.claude/settings.json` |
-| always-on conduct | `CLAUDE.md` | import (`@`-line) into `~/.claude/CLAUDE.md` |
+| always-on conduct | `AGENTS.md` | import (`@`-line) into `~/.claude/CLAUDE.md` |
 
 ## Applying the skills to a project
 
@@ -159,7 +160,7 @@ python3 validate.py
 `validate.py` enforces the repo's promises: skill frontmatter (name = directory,
 only documented fields, description + `when_to_use` under the 1,536-char cap),
 body ≤500 lines, references one level deep, no `[[wikilinks]]`, a non-empty
-canonical `CLAUDE.md`, README↔skills link parity (every skill is linked, and
+canonical `AGENTS.md` that `CLAUDE.md` only imports, README↔skills link parity (every skill is linked, and
 every link resolves), every hook script executable, the hook snippet valid JSON, and no concrete
 home path hardcoded in it. Run it before publishing or after edits — and CI runs
 it on every push.

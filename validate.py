@@ -2,7 +2,7 @@
 """Validate this config repo against the invariants it promises.
 
 The repo is a dotfiles-style source of truth for Claude Code: a `skills/`
-directory you symlink into `~/.claude/skills/`, a canonical `CLAUDE.md` conduct
+directory you symlink into `~/.claude/skills/`, a canonical `AGENTS.md` conduct
 you import into `~/.claude/CLAUDE.md` (via an `@`-line, not a copy), plus a
 `hooks/` script you wire into `settings.json`. Its own rule is "verify mechanically, not by convention",
 so the properties that make it correct are enforced here rather than trusted to
@@ -31,8 +31,10 @@ What it checks
     - references one level deep (no reference links to another references/*.md)
     - no [[wikilink]] in any reference file
   Conduct single source:
-    - a repo-root CLAUDE.md exists and is non-empty (the always-on conduct is
-      one file, imported into ~/.claude/CLAUDE.md — not copied, so it can't drift)
+    - a repo-root AGENTS.md exists and is non-empty (the only place the
+      always-on conduct is written)
+    - a repo-root CLAUDE.md contains nothing but the line `@AGENTS.md`, so it
+      can't grow into a second, drifting copy of the conduct
   Docs match reality:
     - every skills/<name> is linked from README.md, and every skills/<name>
       link in README.md resolves (so a skill can't be added or removed without
@@ -53,7 +55,8 @@ REPO = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__f
 SKILLS_DIR = os.path.join(REPO, "skills")
 HOOKS_DIR = os.path.join(REPO, "hooks")
 README = os.path.join(REPO, "README.md")
-CONDUCT = os.path.join(REPO, "CLAUDE.md")
+CONDUCT = os.path.join(REPO, "AGENTS.md")
+CONDUCT_IMPORT = os.path.join(REPO, "CLAUDE.md")
 NAME_RE = re.compile(r"^[a-z0-9-]+$")
 RESERVED = ("anthropic", "claude")
 NAME_MAX, DESC_MAX, BODY_MAX = 64, 1536, 500
@@ -146,12 +149,14 @@ def validate_skill(skill):
             err(f"{label}/references/{d}: links to another references/*.md (nested > 1 deep)")
 
 def validate_conduct():
-    # The always-on conduct is a single canonical file (imported into
-    # ~/.claude/CLAUDE.md, not copied) so there is no second copy to drift.
     if not os.path.isfile(CONDUCT):
-        err("CLAUDE.md: missing (the canonical always-on conduct source)")
+        err("AGENTS.md: missing (the canonical always-on conduct source)")
     elif not open(CONDUCT, encoding="utf-8").read().strip():
-        err("CLAUDE.md: is empty")
+        err("AGENTS.md: is empty")
+    if not os.path.isfile(CONDUCT_IMPORT):
+        err("CLAUDE.md: missing (it imports AGENTS.md)")
+    elif open(CONDUCT_IMPORT, encoding="utf-8").read().strip() != "@AGENTS.md":
+        err("CLAUDE.md: must contain only '@AGENTS.md' — write conduct in AGENTS.md")
 
 def validate_readme(skills):
     if not os.path.isfile(README):
