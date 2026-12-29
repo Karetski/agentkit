@@ -36,8 +36,8 @@ What it checks
   Conduct single source:
     - a repo-root AGENTS.md exists and is non-empty (the only place the
       always-on conduct is written)
-    - a repo-root CLAUDE.md contains nothing but the line `@AGENTS.md`, so it
-      can't grow into a second, drifting copy of the conduct
+    - a repo-root CLAUDE.md is a symlink to AGENTS.md, so it can't become a
+      second, drifting copy of the conduct
   Docs match reality:
     - every skills/<name> is linked from README.md, and every skills/<name>
       link in README.md resolves (so a skill can't be added or removed without
@@ -59,7 +59,7 @@ SKILLS_DIR = os.path.join(REPO, "skills")
 HOOKS_DIR = os.path.join(REPO, "hooks")
 README = os.path.join(REPO, "README.md")
 CONDUCT = os.path.join(REPO, "AGENTS.md")
-CONDUCT_IMPORT = os.path.join(REPO, "CLAUDE.md")
+CONDUCT_LINK = os.path.join(REPO, "CLAUDE.md")
 NAME_RE = re.compile(r"^[a-z0-9-]+$")
 RESERVED = ("anthropic", "claude")
 NAME_MAX, DESC_MAX, BODY_MAX = 64, 1024, 500
@@ -178,10 +178,8 @@ def validate_conduct():
         err("AGENTS.md: missing (the canonical always-on conduct source)")
     elif not open(CONDUCT, encoding="utf-8").read().strip():
         err("AGENTS.md: is empty")
-    if not os.path.isfile(CONDUCT_IMPORT):
-        err("CLAUDE.md: missing (it imports AGENTS.md)")
-    elif open(CONDUCT_IMPORT, encoding="utf-8").read().strip() != "@AGENTS.md":
-        err("CLAUDE.md: must contain only '@AGENTS.md' — write conduct in AGENTS.md")
+    if not os.path.islink(CONDUCT_LINK) or os.readlink(CONDUCT_LINK) != "AGENTS.md":
+        err("CLAUDE.md: must be a symlink to AGENTS.md (ln -s AGENTS.md CLAUDE.md)")
 
 def validate_readme(skills):
     if not os.path.isfile(README):

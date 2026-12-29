@@ -79,7 +79,7 @@ def build_app(case, version, slot, app):
         for folder in (".claude", ".agents"):
             copy_tracked(os.path.join(REPO, "skills"), os.path.join(app, folder, "skills"))
         for name in ("AGENTS.md", "CLAUDE.md"):
-            shutil.copy(os.path.join(REPO, name), app)
+            shutil.copy(os.path.join(REPO, name), app, follow_symlinks=False)
     git(app, "add", "-A")
     git(app, "commit", "-qm", "Import courier")
     return git(app, "rev-parse", "HEAD").strip()

@@ -14,7 +14,7 @@ untested.
 ```
 .
 ├── AGENTS.md             # always-on coding conduct (single source)
-├── CLAUDE.md             # one line: imports AGENTS.md
+├── CLAUDE.md             # symlink to AGENTS.md
 ├── skills/               # knowledge + workflows, loaded on demand
 │   └── <name>/SKILL.md   #   (+ optional references/ for detail)
 ├── hooks/
@@ -188,7 +188,7 @@ python3 validate.py
 `validate.py` enforces the repo's promises: skill frontmatter (name = directory,
 only documented fields, description + `when_to_use` under the 1,024-char spec
 limit), no harness-specific terms in skill text, body ≤500 lines, references one level deep, no `[[wikilinks]]`, a non-empty
-canonical `AGENTS.md` that `CLAUDE.md` only imports, README↔skills link parity (every skill is linked, and
+canonical `AGENTS.md` that `CLAUDE.md` links to, README↔skills link parity (every skill is linked, and
 every link resolves), every hook script executable, the hook snippet valid JSON, and no concrete
 home path hardcoded in it. Run it before publishing or after edits — and CI runs
 it on every push.
