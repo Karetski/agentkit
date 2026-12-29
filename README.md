@@ -1,11 +1,15 @@
 # agentkit
 
-A personal **source of truth for Claude Code configuration** — kept as a
-plain, symlink-friendly repo (dotfiles style), not a plugin. It holds more than
-a list of skills: reusable `skills/` you drop into `~/.claude/skills/`, a
-canonical `AGENTS.md` of always-on conduct you import into `~/.claude/CLAUDE.md`,
-and a `hooks/` script you wire into `settings.json`. Room to grow into `agents/`
-and `output-styles/` as the config expands.
+A personal **source of truth for coding-agent configuration**, shared by **Claude
+Code and Codex** — kept as a plain, symlink-friendly repo (dotfiles style), not a
+plugin. It holds `skills/` loaded on demand, one always-on conduct file
+(`AGENTS.md`), and a hook. Room to grow into `agents/` and `output-styles/` as the
+config expands.
+
+The core is plain Markdown and scripts that assume no particular harness; only the
+wiring differs (see *Install*). Other harnesses that read the
+[Agent Skills](https://agentskills.io/specification) format may work, but are
+untested.
 
 ```
 .
@@ -16,30 +20,41 @@ and `output-styles/` as the config expands.
 ├── hooks/
 │   ├── wire-drift-reminder.py        # a PostToolUse nudge
 │   ├── test_wire_drift.py            # its tests
-│   └── settings.hook.example.json    # how to wire it into settings.json
+│   └── settings.hook.example.json    # how to wire it into either harness
 ├── .github/workflows/    # CI: runs validate.py and the hook tests
 ├── validate.py           # mechanical checks over the repo
 └── README.md
 ```
 
-No install flow, no namespacing: skills are invoked as `/principle-review`,
-`/architecture-canon`, and so on, and Claude auto-loads one when its description
-matches the work.
+Skills are not namespaced: call one by its name, or let the agent load it when the
+work matches its description.
 
 ## Install
 
-This repo is its own installer: open Claude Code **in this directory** and ask it
-to wire everything up — symlink every `skills/` directory into `~/.claude/skills/`,
-import this repo's `AGENTS.md` into `~/.claude/CLAUDE.md` (an `@`-import line, not a
-copy), and merge the `hooks/` snippet into `~/.claude/settings.json` with the hook
-command pointed at this repo. Run `python3 validate.py` first, then restart Claude
-Code so it picks up the new skills and hook.
+Open your agent **in this directory** and ask it to wire everything up as below.
+Run `python3 validate.py` first, and restart the harness afterwards.
+
+| | Claude Code | Codex |
+|---|---|---|
+| Skills: symlink each `skills/<name>` into | `~/.claude/skills/` | `~/.agents/skills/` |
+| Conduct | one `@`-import line for this repo's `AGENTS.md` in `~/.claude/CLAUDE.md` | a copy of `AGENTS.md` inside `~/.codex/AGENTS.md`, since Codex documents no import; refresh it when the source changes |
+| Hook: merge `hooks/settings.hook.example.json`, with the real path, into | `~/.claude/settings.json` | `~/.codex/hooks.json`, then trust it through `/hooks` |
+
+Codex hides skill descriptions from the model by default, so it chooses skills by
+name alone. To show them, set this in `~/.codex/config.toml`:
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
 
 ## Choosing the right mechanism
 
 The reason this is more than a skills list: **not every rule should be a skill.**
-Claude Code offers several mechanisms, and the durable value is knowing which to
-reach for ([source](https://code.claude.com/docs/en/features-overview)):
+Harnesses offer several mechanisms, and the durable value is knowing which to
+reach for ([source](https://code.claude.com/docs/en/features-overview)). The table
+uses Claude Code's terms: Codex reads `AGENTS.md` instead of `CLAUDE.md`, and
+`context: fork` is a Claude Code extra.
 
 | Mechanism | Use it for | Loads | Determinism | Here |
 |---|---|---|---|---|
@@ -75,8 +90,9 @@ Conduct that governs *all* work is always-on in [`AGENTS.md`](AGENTS.md), not a 
 | [`commit-discipline`](skills/commit-discipline/SKILL.md) | Commit & PR shape — atomic commits, refactor split from behavior, message shape, reviewable slices, bisectable history. | any project under version control |
 
 **Review verbs** — on-demand audits you run against a change before merging. Each
-declares `context: fork`, so it runs in an isolated subagent and returns just its
-verdict, keeping the files it reads out of your main conversation:
+asks to run in a fresh subagent and return just its verdict, keeping the files it
+reads out of your main conversation. Claude Code does this automatically through
+`context: fork`; without subagents, the review runs in the current session:
 
 | Skill | Checks |
 |---|---|
@@ -88,7 +104,8 @@ verdict, keeping the files it reads out of your main conversation:
 **Hook** — [`hooks/wire-drift-reminder.py`](hooks/wire-drift-reminder.py): a
 non-blocking `PostToolUse` nudge that fires the moment you edit a contract/schema
 source (`.proto`, `.graphql`, `schema.*`, …), reminding the model to use
-`wire-drift-check`. It understands both Claude Code's and Codex's edit events. The "verify mechanically, not by convention" principle
+`wire-drift-check`. It understands both Claude Code's and Codex's edit events. The
+"verify mechanically, not by convention" principle
 applied to the collection itself.
 
 ## When each skill fires
@@ -109,24 +126,23 @@ applied to the collection itself.
 ## Making conduct always-on
 
 The coding conduct governs *all* work, so it lives always-on in this repo's
-[`AGENTS.md`](AGENTS.md) rather than as a maybe-loaded skill. Import it — don't
-copy it — into your `~/.claude/CLAUDE.md` (all projects) or a project `./CLAUDE.md`
-(shared with the team) by adding a single `@`-import line pointing at this repo's
-`AGENTS.md`. One canonical file, imported wherever it's needed, so the conduct
-can't drift into two copies — the docs' rule is "always do X" belongs in
-CLAUDE.md, reference and workflows in skills.
+[`AGENTS.md`](AGENTS.md) rather than as a maybe-loaded skill. That file is the only
+place to edit it. Where the harness supports imports, import it rather than copying
+it: Claude Code takes a single `@`-import line in `~/.claude/CLAUDE.md` (all
+projects) or a project `./CLAUDE.md` (shared with the team). For Codex, treat the
+text in `~/.codex/AGENTS.md` as a generated copy and never edit it there.
 
 ## Extending this repo
 
-Because it mirrors `~/.claude/`, every future artifact has an obvious home — this
+Because it mirrors a harness's config folder, every future artifact has an obvious home — this
 is what makes it a source of truth rather than a pile:
 
 | Add | Put it in | Wire it up |
 |---|---|---|
-| a skill | `skills/<name>/SKILL.md` (+ `references/`) | symlink into `~/.claude/skills/` |
-| a subagent | `agents/<name>.md` | symlink into `~/.claude/agents/` |
-| a hook | `hooks/<script>` + a settings snippet | merge into `~/.claude/settings.json` |
-| always-on conduct | `AGENTS.md` | import (`@`-line) into `~/.claude/CLAUDE.md` |
+| a skill | `skills/<name>/SKILL.md` (+ `references/`) | symlink into `~/.claude/skills/` and `~/.agents/skills/` |
+| a subagent | `agents/<name>.md` | symlink into `~/.claude/agents/` (Claude Code only) |
+| a hook | `hooks/<script>` + a settings snippet | merge into `~/.claude/settings.json` and `~/.codex/hooks.json` |
+| always-on conduct | `AGENTS.md` | import (`@`-line) into `~/.claude/CLAUDE.md`; copy into `~/.codex/AGENTS.md` |
 
 ## Applying the skills to a project
 

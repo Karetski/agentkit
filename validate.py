@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Validate this config repo against the invariants it promises.
 
-The repo is a dotfiles-style source of truth for Claude Code: a `skills/`
-directory you symlink into `~/.claude/skills/`, a canonical `AGENTS.md` conduct
-you import into `~/.claude/CLAUDE.md` (via an `@`-line, not a copy), plus a
-`hooks/` script you wire into `settings.json`. Its own rule is "verify mechanically, not by convention",
+The repo is a dotfiles-style source of truth for coding agents, shared by Claude
+Code and Codex: a `skills/` directory, a canonical `AGENTS.md` conduct, and a
+`hooks/` script. README.md says how each harness is wired to them. Its own rule is "verify mechanically, not by convention",
 so the properties that make it correct are enforced here rather than trusted to
 review. Run before publishing or after edits:
 
