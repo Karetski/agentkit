@@ -131,6 +131,29 @@ about 2 minutes: three Claude Code runs cost $1.81.
 in the app's README. The skill's author knew both faults. Its text does not mention them,
 but the two unplanted bugs are the better evidence that recipes find what nobody looked for.
 
+## Where each skill stands
+
+"Opened" counts the valid runs with agentkit in the comparisons above.
+
+| Skill | Opened | Standing |
+|---|---|---|
+| `create-verification` | not part of the comparisons | helps: its recipes caught both planted faults on both harnesses |
+| `behavioral-testing` | 15 of 33 | no measured effect |
+| `debugging-methodology` | 14 of 33 | no measured effect |
+| `function-shape` | 14 of 33 | no measured effect |
+| `architecture-canon` | 10 of 33 | no measured effect |
+| `wire-drift-check` | 9 of 33 | no measured effect |
+| `hot-path-budget-audit` | 8 of 33 | no measured effect |
+| `commit-discipline`, `principle-review`, `simplify-ruthless` | never | untested: no case calls for them |
+
+"No measured effect" is a statement about these three cases, not proof that a skill is
+useless. Most of the openings were on Codex and several skills were open at once, so no
+result can be credited to one skill. The conduct in `AGENTS.md` was active in the same runs
+and has no measured effect either.
+
+All of them stay for now. A general workflow skill for bugs and refactors was considered
+and not built, because it would mostly point to skills that showed no effect.
+
 ## Limits of the comparisons
 
 Three runs per cell detect only large differences, and all cases come from one small
