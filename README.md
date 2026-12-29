@@ -43,7 +43,7 @@ python3 install.py --uninstall   # take out what it added
 
 | | Claude Code | Codex |
 |---|---|---|
-| Skills, linked | `~/.claude/skills/<name>` | `~/.agents/skills/<name>` |
+| Skills, linked | `~/.claude/skills/<name>`, through the Codex link | `~/.agents/skills/<name>`, to this repo |
 | Conduct | an `@`-import line in `~/.claude/CLAUDE.md` | a copy in a marked block of `~/.codex/AGENTS.md`, since Codex documents no import |
 | Hook | `~/.claude/settings.json` | `~/.codex/hooks.json`; trust it through `/hooks`, or Codex skips it |
 

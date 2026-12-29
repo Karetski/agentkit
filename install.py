@@ -6,8 +6,8 @@
     python3 install.py --check       # exit 1 if something is missing or stale
     python3 install.py --uninstall   # take out what this script added
 
-It links each skill into ~/.claude/skills and ~/.agents/skills, imports AGENTS.md
-from ~/.claude/CLAUDE.md, copies it into a marked block in ~/.codex/AGENTS.md
+It links each skill into ~/.agents/skills, links ~/.claude/skills to those, imports
+AGENTS.md from ~/.claude/CLAUDE.md, copies it into a marked block in ~/.codex/AGENTS.md
 (Codex documents no import), and adds the hook to both harnesses. Everything else
 in those files is kept. A file is backed up once, before its first change, as
 <name>.agentkit-backup. If something is in the way, nothing at all is written.
@@ -97,10 +97,18 @@ FILES = {
     ".claude/settings.json": with_hook,
     ".codex/hooks.json": with_hook,
 }
-SKILL_FOLDERS = (".claude/skills", ".agents/skills")
 
 
 # --- what has to change ---
+
+def listdir(folder):
+    return os.listdir(folder) if os.path.isdir(folder) else []
+
+
+def links_to(path, folder):
+    """Whether `path` is a link to the entry of the same name in `folder`."""
+    return os.path.islink(path) and os.readlink(path) == os.path.join(folder, os.path.basename(path))
+
 
 def plan(home, wanted):
     """Returns (links to remove, links to create, [(file, old text, new text)]).
@@ -108,18 +116,17 @@ def plan(home, wanted):
     conflicts, remove, create, edits = [], [], [], []
     skills = sorted(name for name in os.listdir(SKILLS)
                     if os.path.isfile(os.path.join(SKILLS, name, "SKILL.md"))) if wanted else []
-    for folder in SKILL_FOLDERS:
-        folder = os.path.join(home, folder)
-        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-            path = os.path.join(folder, name)
-            if os.path.islink(path) and os.path.dirname(os.readlink(path)) == SKILLS \
-                    and name not in skills:
-                remove.append(path)
+    shared = os.path.join(home, ".agents", "skills")
+    installed = [name for name in listdir(shared) if links_to(os.path.join(shared, name), SKILLS)]
+    for folder, source in ((shared, SKILLS), (os.path.join(home, ".claude", "skills"), shared)):
+        for name in sorted(set(installed) - set(skills)):
+            if links_to(os.path.join(folder, name), source):
+                remove.append(os.path.join(folder, name))
         for name in skills:
-            path, target = os.path.join(folder, name), os.path.join(SKILLS, name)
+            path = os.path.join(folder, name)
             if not os.path.lexists(path):
-                create.append((path, target))
-            elif os.path.realpath(path) != target:
+                create.append((path, os.path.join(source, name)))
+            elif not links_to(path, source):
                 conflicts.append("%s already exists and is not this repo's skill" % path)
     for name, change in FILES.items():
         path = os.path.join(home, name)

@@ -56,6 +56,8 @@ class InstallTest(unittest.TestCase):
         self.install("--check", code=1)
         self.install()
         self.install("--check")
+        self.assertEqual(os.readlink(self.path(".claude/skills/" + SKILLS[0])),
+                         self.path(".agents/skills/" + SKILLS[0]))
         for folder in (".claude/skills", ".agents/skills"):
             self.assertEqual(sorted(os.listdir(self.path(folder))), SKILLS)
             for skill in SKILLS:
@@ -93,7 +95,9 @@ class InstallTest(unittest.TestCase):
 
     def test_uninstall_restores_every_file(self):
         self.given_existing_files()
-        self.write(".claude/skills/rex/SKILL.md", "rex")
+        self.write(".agents/skills/rex/SKILL.md", "rex")
+        os.makedirs(self.path(".claude/skills"))
+        os.symlink(self.path(".agents/skills/rex"), self.path(".claude/skills/rex"))
         before = self.snapshot()
         self.install()
         self.install("--uninstall")
@@ -124,10 +128,12 @@ class InstallTest(unittest.TestCase):
 
     def test_link_to_a_skill_that_no_longer_exists_is_removed(self):
         self.install()
-        os.symlink(os.path.join(REPO, "skills", "retired"), self.path(".claude/skills/retired"))
+        os.symlink(os.path.join(REPO, "skills", "retired"), self.path(".agents/skills/retired"))
+        os.symlink(self.path(".agents/skills/retired"), self.path(".claude/skills/retired"))
         self.install("--check", code=1)
         self.install()
-        self.assertEqual(sorted(os.listdir(self.path(".claude/skills"))), SKILLS)
+        for folder in (".claude/skills", ".agents/skills"):
+            self.assertEqual(sorted(os.listdir(self.path(folder))), SKILLS)
 
     def test_anything_in_the_way_stops_the_whole_install(self):
         obstacles = {
