@@ -99,6 +99,7 @@ Conduct that governs *all* work is always-on in [`AGENTS.md`](AGENTS.md), not a 
 |---|---|---|
 | [`debugging-methodology`](skills/debugging-methodology/SKILL.md) | Diagnosis discipline — reproduce first, hypothesize before patching, bisect to the change, fix the root cause not the symptom. | any codebase |
 | [`commit-discipline`](skills/commit-discipline/SKILL.md) | Commit & PR shape — atomic commits, refactor split from behavior, message shape, reviewable slices, bisectable history. | any project under version control |
+| [`create-verification`](skills/create-verification/SKILL.md) | Writes a project's own `verify` skill — scripts that launch the real app, drive its key features, keep evidence and clean up — and runs it once to prove it. In Claude Code, that skill replaces the bundled `/verify` in the project. | any app that can run locally |
 
 **Review verbs** — on-demand audits you run against a change before merging. Each
 asks to run in a fresh subagent and return just its verdict, keeping the files it
@@ -129,6 +130,7 @@ applied to the collection itself.
 | Writing/placing a test | `behavioral-testing` |
 | Diagnosing a failing test, crash, or regression | `debugging-methodology` |
 | Shaping commits / opening a PR | `commit-discipline` |
+| Tests pass but nothing proves the running app works | `create-verification` |
 | "Does this change fit our design?" before merge | `principle-review` |
 | "Simplify / is this over-engineered / can we delete X?" | `simplify-ruthless` |
 | Changing a wire format / schema / generated mirror | `wire-drift-check` (+ the hook nudges you) |
