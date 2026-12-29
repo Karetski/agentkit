@@ -11,6 +11,9 @@ python3 evals/run.py --label <name> --runs 3               # run agents; costs m
 python3 evals/run.py --label <name> --summary              # table of saved results
 ```
 
+An installed agentkit reaches the runs without it too, and the runner marks those invalid.
+Run `install.py --uninstall` before a comparison, and install again afterwards.
+
 Runs need a localhost port and the harnesses' own sign-in, so start them from an
 unsandboxed shell. The agents themselves stay sandboxed. For a long batch on a Mac, put
 `caffeinate -i` in front: idle sleep pauses the agents and can stretch a batch by hours.
@@ -27,12 +30,35 @@ Two more folders hold only a `change.patch`: `crash-recovery` (events claimed by
 worker are never released) and `stale-status` (the status page keeps old counts after
 `retry`). Each breaks one promise in the app's README while the app's own tests pass. They
 are for checking whether a verification recipe finds a fault, so they have no prompt or
-grader, and `run.py` does not offer them.
+grader, and `run.py` does not offer them. See *Verification recipes* below.
 
 A graded case is a folder in `cases/` with `prompt.md`, `grade.py`, an optional `change.patch`
 applied to the pilot, and `good-*` and `bad-*` outcomes that `test_graders.py` checks the
 grader against. Agents see none of these. Do not name the fault in anything they do see.
 The runner adds to every prompt that nobody can answer questions during the run.
+
+## Verification recipes
+
+`acceptance.py` tests the `create-verification` skill across harnesses. One harness writes
+a recipe on a clean copy of courier; the other uses it, in fresh sessions, on a clean copy
+and on one copy per planted fault. No agent is told that a fault may exist.
+
+```sh
+python3 evals/acceptance.py --label <name> generate --harness claude       # costs money
+python3 evals/acceptance.py --label <name> use --recipe-from claude        # costs money
+```
+
+It uses the installed agentkit, so run `install.py` first. It passes in one direction if
+`crash-recovery` is reported as a failure with evidence, the clean copy has no false
+failure, and running the recipe leaves no process behind. `stale-status` is reported either
+way. If `crash-recovery` is missed, change the skill, never the recipe, and then also try a
+fault that the change was not written for. `processes_left` misses processes in the
+agent's own process group, so run the saved recipe by hand to check its cleanup.
+
+Codex protects `.agents` even inside the workspace, so the runner opens that one folder
+while Codex writes a recipe. Claude Code refuses unattended writes to `.claude`, so a recipe
+it writes there lacks the `.claude/skills/verify` link. The runner adds the link to every
+copy that uses a recipe.
 
 ## Reading the results
 
