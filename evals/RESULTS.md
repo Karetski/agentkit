@@ -69,11 +69,19 @@ Cases are made harder only once, so these are final.
 | `batch-benchmark` | Claude Code | 2/3 | 3/3 | inconclusive |
 | `duplicate-events` | Claude Code | 3/3 | 3/3 | no gap |
 | `export-column` | Claude Code | 3/3 | 3/3 | no gap |
-| all three | Codex | - | - | not measured: 17 of 18 runs stopped at the account's usage limit |
+| `duplicate-events` | Codex | 3/3 | 3/3 | no gap |
+| `batch-benchmark`, `export-column` | Codex | - | - | not measured: the account reached its usage limit, and only `duplicate-events` was run again |
 
 Median seconds without → with, on Claude Code: `batch-benchmark` 129 → 130,
 `duplicate-events` 79 → 115, `export-column` 28 → 26. The nine valid runs per version cost
 $3.82 without agentkit and $4.56 with it.
+
+**`duplicate-events` on Codex** has no usable timings, because the Mac slept during most of
+the batch. The time limit counts only time awake, and no run shows a connection error. Three
+of the six runs, two with agentkit and one without, reached the limit while still checking
+or writing tests. They are graded as they stood, and their fixes pass. Codex did not stop to
+ask in any of the six: the prompt says that nobody can answer, which the baseline prompt did
+not. Codex again opened skills in every run with agentkit, six each time.
 
 **The one failure is borderline.** The changelog claimed "2.0 to 2.7 times", which the
 agent had measured itself while other runs loaded the machine. The grader measured 1.8 and
