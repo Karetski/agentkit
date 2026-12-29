@@ -60,8 +60,14 @@ the same copy.
 .agents/skills/verify/
 ├── SKILL.md          # how to run it, and how to read the result
 ├── features/<name>.md   # one short file per feature
-└── scripts/          # launch, health check, one check per feature, cleanup
+└── scripts/          # launch, health check, one check per feature, cleanup,
+                      # and one entry point that runs them all in order
 ```
+
+Many harnesses protect these two folders. If a write is refused, ask the user to
+approve it. If nobody can, do not work around the refusal: build the recipe in a
+temporary folder, or leave out only the link, and report the exact command that
+puts the rest in place.
 
 `SKILL.md` needs `name: verify` and a `description` that says which app it
 verifies and when to use it. Write for an agent that has never seen the
@@ -94,6 +100,9 @@ known pitfalls.
 Rules for the scripts:
 
 - Use a language the project already needs, or plain shell. Add no dependency.
+- Launch, check and clean up within one command. A sandbox may hide the
+  processes of one command from the next, and then a separate cleanup command
+  stops nothing.
 - Wait for a condition with a deadline, never for a fixed time. Derive the
   deadline from the app's documented timings, with room for a slow machine.
 - One failed feature must not stop the others from being checked.
