@@ -14,9 +14,10 @@ and `output-styles/` as the config expands.
 ├── skills/               # knowledge + workflows, loaded on demand
 │   └── <name>/SKILL.md   #   (+ optional references/ for detail)
 ├── hooks/
-│   ├── wire-drift-reminder.sh        # a PostToolUse nudge
+│   ├── wire-drift-reminder.py        # a PostToolUse nudge
+│   ├── test_wire_drift.py            # its tests
 │   └── settings.hook.example.json    # how to wire it into settings.json
-├── .github/workflows/    # CI: runs validate.py on every push
+├── .github/workflows/    # CI: runs validate.py and the hook tests
 ├── validate.py           # mechanical checks over the repo
 └── README.md
 ```
@@ -84,10 +85,10 @@ verdict, keeping the files it reads out of your main conversation:
 | [`wire-drift-check`](skills/wire-drift-check/SKILL.md) | Confirms mirrors, generated artifacts, golden fixtures, and both sides of a duplicated contract moved together. |
 | [`hot-path-budget-audit`](skills/hot-path-budget-audit/SKILL.md) | Audits a latency-critical path for blocking IO, unbounded work, and budget violations — across GC and no-GC languages. |
 
-**Hook** — [`hooks/wire-drift-reminder.sh`](hooks/wire-drift-reminder.sh): a
+**Hook** — [`hooks/wire-drift-reminder.py`](hooks/wire-drift-reminder.py): a
 non-blocking `PostToolUse` nudge that fires the moment you edit a contract/schema
-source (`.proto`, `.graphql`, `schema.*`, …), reminding you to run
-`/wire-drift-check`. The "verify mechanically, not by convention" principle
+source (`.proto`, `.graphql`, `schema.*`, …), reminding the model to use
+`wire-drift-check`. It understands both Claude Code's and Codex's edit events. The "verify mechanically, not by convention" principle
 applied to the collection itself.
 
 ## When each skill fires

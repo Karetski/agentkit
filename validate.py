@@ -40,7 +40,7 @@ What it checks
       link in README.md resolves (so a skill can't be added or removed without
       the README being updated in lockstep)
   Hooks:
-    - every hooks/*.sh script is executable
+    - every hook script (hooks/*.sh, hooks/*.py except test_*.py) is executable
     - hooks/settings.hook.example.json is valid JSON
     - no hooks/*.json hardcodes a concrete home path ($HOME, /Users, /home) —
       the example uses an obvious placeholder the installer rewrites, so it
@@ -174,7 +174,8 @@ def validate_hooks():
         return
     for f in sorted(os.listdir(HOOKS_DIR)):
         path = os.path.join(HOOKS_DIR, f)
-        if f.endswith(".sh") and not os.access(path, os.X_OK):
+        is_script = f.endswith((".sh", ".py")) and not f.startswith("test_")
+        if is_script and not os.access(path, os.X_OK):
             err(f"hooks/{f}: script is not executable (chmod +x)")
         if f.endswith(".json"):
             raw = open(path, encoding="utf-8").read()

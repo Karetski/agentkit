@@ -99,7 +99,7 @@ When you find one of these gaps, the durable fix is to add that check, not to
 re-run this skill next time.
 
 The agentkit repo ships a companion post-edit hook
-(`hooks/wire-drift-reminder.sh`, with an example wiring in
+(`hooks/wire-drift-reminder.py`, with an example wiring in
 `hooks/settings.hook.example.json` to merge into your harness's hook config)
 that fires the *reminder* automatically the moment a contract/schema source
 (`.proto`, `.graphql`, `schema.*`, …) is edited — so the nudge itself is

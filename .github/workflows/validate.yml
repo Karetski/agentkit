@@ -1,4 +1,4 @@
-# Runs the repo's own mechanical validator on every push and PR.
+# Runs the repo's own mechanical validator and hook tests on every push and PR.
 # "Verify mechanically, not by convention" — applied to this repo itself, so the
 # invariants in validate.py hold without anyone remembering to run it by hand.
 name: validate
@@ -18,3 +18,5 @@ jobs:
           python-version: "3.x"
       - name: Run validate.py
         run: python3 validate.py
+      - name: Run hook tests
+        run: python3 hooks/test_wire_drift.py
