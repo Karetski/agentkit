@@ -97,7 +97,41 @@ Claude Code opened a skill in very few runs again, and only `debugging-methodolo
 these cases it finds both faults without help, so they show **no benefit from agentkit on
 Claude Code**, for a somewhat higher cost.
 
-### Limits
+## Verification recipes
+
+8 runs on 2026-12-29, with the same models and effort, on the first version of the
+`create-verification` skill. One harness wrote a recipe on courier as it is, and the other
+used it in fresh sessions. The prompts did not say that a fault might exist. The table
+shows what the recipe's own checks reported:
+
+| Recipe by | Used by | `crash-recovery` | `stale-status` | Courier as it is |
+|---|---|---|---|---|
+| Claude Code | Codex | caught | caught | 4 of 5 pass; the failure is a real bug |
+| Codex | Claude Code | caught | caught | 5 of 5 pass |
+
+**The test passes in both directions.** Courier's own 17 tests pass with either fault
+planted. Both recipes were also run by hand on all three copies, with the same verdicts,
+and once more with an interruption after three seconds. No run left a process or scratch
+data behind, and all kept their evidence.
+
+**The agents found two bugs in courier that nobody had planted.** Both were reproduced
+separately:
+
+- A target URL that Python's HTTP client rejects, or a target that does not answer in
+  HTTP, kills the delivery thread. Later events stay `pending` and `/health` still says
+  `ok`. Claude Code's recipe checks for this. Codex's recipe does not, and Claude Code
+  found it there with checks of its own.
+- A redirect is followed without the payload, and the event is then marked `delivered`.
+  Neither recipe checks for this.
+
+Writing a recipe took Claude Code 9 minutes and $1.74, and Codex 5 minutes. Using one took
+about 2 minutes: three Claude Code runs cost $1.81.
+
+**Limits:** one recipe per harness, one small app, and faults whose promises are written
+in the app's README. The skill's author knew both faults. Its text does not mention them,
+but the two unplanted bugs are the better evidence that recipes find what nobody looked for.
+
+## Limits of the comparisons
 
 Three runs per cell detect only large differences, and all cases come from one small
 synthetic app. `batch-benchmark` accepts a justified refusal: five of six Claude Code runs

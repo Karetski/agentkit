@@ -55,6 +55,10 @@ way. If `crash-recovery` is missed, change the skill, never the recipe, and then
 fault that the change was not written for. `processes_left` misses processes in the
 agent's own process group, so run the saved recipe by hand to check its cleanup.
 
+Courier has two real bugs that were not planted; [RESULTS.md](RESULTS.md) describes them.
+They stay, so that new results can be compared with the old ones. A recipe that reports
+one of them on the clean copy is right, not a false failure.
+
 Codex protects `.agents` even inside the workspace, so the runner opens that one folder
 while Codex writes a recipe. Claude Code refuses unattended writes to `.claude`, so a recipe
 it writes there lacks the `.claude/skills/verify` link. The runner adds the link to every
