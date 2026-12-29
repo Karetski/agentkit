@@ -19,8 +19,12 @@ What it checks
     - name: <=64 chars, ^[a-z0-9-]+$, no reserved word (anthropic|claude), and
       equals the skill's directory name (the /command a user types)
     - description (+ when_to_use, which shares the cap): non-empty, combined
-      <=1536 chars (Claude Code's skill-listing truncation point), no XML-ish
-      tag, no [[wikilink]]
+      <=1024 chars (the Agent Skills spec limit), no XML-ish tag, no [[wikilink]]
+    - no harness-specific term in SKILL.md or its references: a product name, a
+      user config directory, a hook event, a harness-only tool, or a skill
+      called as a slash command. Skills must read correctly in any harness.
+      Project files and folders (CLAUDE.md, .claude/skills/) are allowed: a
+      skill may need to look for them or write to them
     - every frontmatter key is a documented SKILL.md field (unknown keys warn —
       surfacing a typo like `contxt:` that would silently disable a feature; a
       warning, not an error, so a genuinely new field doesn't break CI)
@@ -59,7 +63,7 @@ CONDUCT = os.path.join(REPO, "AGENTS.md")
 CONDUCT_IMPORT = os.path.join(REPO, "CLAUDE.md")
 NAME_RE = re.compile(r"^[a-z0-9-]+$")
 RESERVED = ("anthropic", "claude")
-NAME_MAX, DESC_MAX, BODY_MAX = 64, 1536, 500
+NAME_MAX, DESC_MAX, BODY_MAX = 64, 1024, 500
 # The documented SKILL.md frontmatter fields. An unknown key is almost always a
 # typo (e.g. `contxt:`), which silently disables the feature it was meant to set.
 KNOWN_FM_KEYS = {
@@ -71,6 +75,17 @@ KNOWN_FM_KEYS = {
 # A concrete home path in a committed hook example rots on rename/move; the
 # example must use a placeholder the installer rewrites to the real path.
 HOME_PATH_RE = re.compile(r"\$HOME|/Users/|/home/")
+
+# (pattern, neutral wording to suggest). Matching is case-sensitive so that the
+# file name CLAUDE.md and the folder .claude/ stay legal.
+HARNESS_TERMS = [
+    (re.compile(r"\bClaude\b(?: Code)?|\bCodex\b"), "say 'your harness' or 'the agent'"),
+    (re.compile(r"(?:~|\$HOME)/\.(?:claude|codex|agents)\b"), "say 'your harness's user config'"),
+    (re.compile(r"\b(?:PreToolUse|PostToolUse|UserPromptSubmit|SessionStart)\b"),
+     "describe the moment, e.g. 'post-edit hook'"),
+    (re.compile(r"\b(?:AskUserQuestion|TodoWrite|MultiEdit|apply_patch)\b"),
+     "describe the action, e.g. 'ask the user'"),
+]
 
 errors, warnings = [], []
 def err(m): errors.append(m)
@@ -91,7 +106,15 @@ def parse_frontmatter(text, label):
             fm[key] += " " + line.strip()
     return fm, text[end + 4:]
 
-def validate_skill(skill):
+def check_neutral(text, label, skills):
+    slash = re.compile(r"(?<![\w./~-])/(?:%s)\b(?![/-])" %
+                       "|".join(map(re.escape, list(skills) + ["code-review", "simplify"])))
+    for pattern, advice in HARNESS_TERMS + [(slash, "name the skill or action without a slash")]:
+        for m in pattern.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            err(f"{label}:{line}: harness-specific term '{m.group(0)}' — {advice}")
+
+def validate_skill(skill, skills):
     label = f"skills/{skill}"
     sp = os.path.join(SKILLS_DIR, skill, "SKILL.md")
     text = open(sp, encoding="utf-8").read()
@@ -134,6 +157,8 @@ def validate_skill(skill):
     if "[[" in text:
         err(f"{label}: SKILL.md contains a [[wikilink]]")
 
+    check_neutral(text, f"{label}/SKILL.md", skills)
+
     mentioned = set(re.findall(r"references/([a-z0-9-]+\.md)", text))
     refdir = os.path.join(SKILLS_DIR, skill, "references")
     on_disk = set(os.listdir(refdir)) if os.path.isdir(refdir) else set()
@@ -143,6 +168,7 @@ def validate_skill(skill):
         warn(f"{label}: references/{d} exists but is not named in SKILL.md (orphan)")
     for d in sorted(on_disk):
         rtext = open(os.path.join(refdir, d), encoding="utf-8").read()
+        check_neutral(rtext, f"{label}/references/{d}", skills)
         if "[[" in rtext:
             err(f"{label}/references/{d}: contains a [[wikilink]]")
         if re.search(r"references/[a-z0-9-]+\.md", rtext):
@@ -195,7 +221,7 @@ else:
     skills = sorted(d for d in os.listdir(SKILLS_DIR)
                     if os.path.isfile(os.path.join(SKILLS_DIR, d, "SKILL.md")))
 for s in skills:
-    validate_skill(s)
+    validate_skill(s, skills)
 validate_conduct()
 validate_readme(skills)
 validate_hooks()
