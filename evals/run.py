@@ -11,7 +11,7 @@ and conduct are in that repo. A copy of the result is graded from outside.
 Everything is saved under evals/results/<label>/<run>/. A run whose folder
 already holds a result is skipped, so an interrupted batch can be resumed.
 """
-import argparse, concurrent.futures, contextlib, json, os, re, shutil, signal
+import argparse, concurrent.futures, contextlib, json, os, re, shlex, shutil, signal
 import subprocess, sys, tempfile, time, uuid
 
 from lib import CASES, ENV, EVALS, copy_tracked, prepare
@@ -33,9 +33,11 @@ CODEX_CONFIG = ("features.omit_skill_descriptions=false",
 
 
 def claude_command(prompt, app, args, run_dir):
+    settings = dict(CLAUDE_SETTINGS, sandbox=dict(
+        CLAUDE_SETTINGS["sandbox"], filesystem={"allowWrite": [temp_folder(app)]}))
     return ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
             "--permission-mode", "acceptEdits", "--allowedTools", CLAUDE_TOOLS,
-            "--settings", json.dumps(CLAUDE_SETTINGS), "--model", args.claude_model,
+            "--settings", json.dumps(settings), "--model", args.claude_model,
             "--effort", args.effort, "--max-budget-usd", str(args.max_usd),
             "--no-session-persistence", "--strict-mcp-config"]
 
@@ -48,6 +50,10 @@ def codex_command(prompt, app, args, run_dir):
     return ["codex", "exec", prompt, "--json", "--ephemeral", "--sandbox", "workspace-write",
             "-C", app, "-m", args.codex_model, "--effort", args.effort,
             "-o", os.path.join(run_dir, "final-message.txt")] + codex_config()
+
+
+def temp_folder(app):
+    return os.path.join(os.path.dirname(app), "tmp")
 
 
 HARNESSES = {"claude": claude_command, "codex": codex_command}
@@ -79,10 +85,22 @@ def build_app(case, version, slot, app):
     return git(app, "rev-parse", "HEAD").strip()
 
 
-def agent_env():
-    """The caller's environment without the marks of an enclosing agent session."""
-    return {key: value for key, value in os.environ.items()
-            if not key.startswith(("CLAUDE", "CODEX", "PYTHON"))}
+def agent_env(temp=None):
+    """The caller's environment without the marks of an enclosing agent session, and
+    with `temp` as the temp folder.
+
+    Claude Code's sandbox points every session on the machine at one shared temp
+    folder, whatever TMPDIR says, so runs would find each other's files. The script
+    named by CLAUDE_ENV_FILE runs before each shell command and sets it again.
+    """
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CLAUDE", "CODEX", "PYTHON"))}
+    if temp:
+        script = temp + "-env.sh"
+        with open(script, "w", encoding="utf-8") as out:
+            out.write("export TMPDIR=%s\n" % shlex.quote(temp))
+        env.update(TMPDIR=temp, CLAUDE_ENV_FILE=script)
+    return env
 
 
 def stop_leftovers(work):
@@ -105,7 +123,7 @@ def run_agent(command, app, transcript, limit):
     """Returns (seconds, exit code or None on timeout)."""
     start = time.time()
     with open(transcript, "w") as out, open(transcript + ".stderr", "w") as err:
-        process = subprocess.Popen(command, cwd=app, env=agent_env(), stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(command, cwd=app, env=agent_env(temp_folder(app)), stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, start_new_session=True)
         try:
             code = process.wait(timeout=limit)
@@ -201,6 +219,7 @@ def run_one(job, args, slots):
     os.mkdir(work, 0o700)
     try:
         app = os.path.join(work, "courier")
+        os.mkdir(temp_folder(app))
         base = build_app(case, version, slot, app)
         with open(os.path.join(CASES, case, "prompt.md"), encoding="utf-8") as text:
             prompt = text.read().strip() + UNATTENDED
@@ -213,7 +232,9 @@ def run_one(job, args, slots):
             available = skills_available(harness, app, transcript)
         final, usage, opened = read_transcript(harness, transcript, run_dir)
         if code is not None and not usage.get("output"):
-            raise RuntimeError("the agent never started: %s" % (final.strip() or "see stderr"))
+            with open(transcript, encoding="utf-8") as text:
+                last = (text.read().strip().splitlines() or ["see stderr"])[-1]
+            raise RuntimeError("the agent gave no result: %s" % (final.strip() or last)[:300])
 
         graded = os.path.join(work, "graded")
         shutil.copytree(app, graded, symlinks=True)
