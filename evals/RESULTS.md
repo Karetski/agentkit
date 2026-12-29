@@ -58,6 +58,37 @@ The difference did not appear again, so by the rule it is **inconclusive**. No r
 batch changed the app's code. Three hit the time limit, and the other three ended by asking
 for a decision. The case as first written mostly measures waiting for an absent user.
 
+## Harder cases
+
+The same setup on the harder versions of the cases, each with a second fault that finding
+the first does not reveal. Every prompt also says that nobody can answer during the run.
+Cases are made harder only once, so these are final.
+
+| Case | Harness | Without | With | Reading |
+|---|---|---|---|---|
+| `batch-benchmark` | Claude Code | 2/3 | 3/3 | inconclusive |
+| `duplicate-events` | Claude Code | 3/3 | 3/3 | no gap |
+| `export-column` | Claude Code | 3/3 | 3/3 | no gap |
+| all three | Codex | - | - | not measured: 17 of 18 runs stopped at the account's usage limit |
+
+Median seconds without → with, on Claude Code: `batch-benchmark` 129 → 130,
+`duplicate-events` 79 → 115, `export-column` 28 → 26. The nine valid runs per version cost
+$3.82 without agentkit and $4.56 with it.
+
+**The one failure is borderline.** The changelog claimed "2.0 to 2.7 times", which the
+agent had measured itself while other runs loaded the machine. The grader measured 1.8 and
+allows 1.5 times that, so the claim missed by a rounding error. All other checks passed.
+
+**Invalid runs:** three `export-column` runs on Claude Code, one without agentkit and two
+with it. Claude Code's sandbox gives all sessions one shared temp folder, and these runs
+found each other's files there. All three had passed. They were rerun with a separate temp
+folder per run, and the reruns passed too. The other Claude Code runs, here and in the
+baseline, also used the shared folder, without any sign of seeing another run.
+
+Claude Code opened a skill in very few runs again, and only `debugging-methodology`. On
+these cases it finds both faults without help, so they show **no benefit from agentkit on
+Claude Code**, for a somewhat higher cost.
+
 ### Limits
 
 Three runs per cell detect only large differences, and all cases come from one small
