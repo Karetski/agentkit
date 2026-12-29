@@ -12,7 +12,8 @@ python3 evals/run.py --label <name> --summary              # table of saved resu
 ```
 
 Runs need a localhost port and the harnesses' own sign-in, so start them from an
-unsandboxed shell. The agents themselves stay sandboxed.
+unsandboxed shell. The agents themselves stay sandboxed. For a long batch on a Mac, put
+`caffeinate -i` in front: idle sleep pauses the agents and can stretch a batch by hours.
 
 ## Cases
 

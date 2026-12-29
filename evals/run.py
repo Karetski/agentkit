@@ -121,7 +121,7 @@ def stop_leftovers(work):
 
 def run_agent(command, app, transcript, limit):
     """Returns (seconds, exit code or None on timeout)."""
-    start = time.time()
+    start = time.monotonic()  # like the limit, this stops while the machine sleeps
     with open(transcript, "w") as out, open(transcript + ".stderr", "w") as err:
         process = subprocess.Popen(command, cwd=app, env=agent_env(temp_folder(app)), stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, start_new_session=True)
@@ -132,7 +132,7 @@ def run_agent(command, app, transcript, limit):
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGKILL)
         process.wait()
-    return round(time.time() - start), code
+    return round(time.monotonic() - start), code
 
 
 def events(transcript):
