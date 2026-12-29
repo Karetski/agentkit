@@ -48,7 +48,7 @@ index cb0e7f7..f08ac21 100644
  
          def reply_json(self, status, value):
 diff --git a/courier/store.py b/courier/store.py
-index d742e4b..a0b2344 100644
+index d742e4b..3863632 100644
 --- a/courier/store.py
 +++ b/courier/store.py
 @@ -1,5 +1,5 @@
@@ -70,3 +70,29 @@ index d742e4b..a0b2344 100644
  class Store:
      def __init__(self, data_dir):
          os.makedirs(data_dir, exist_ok=True)
+@@ -43,6 +48,7 @@ class Store:
+         with self._connect() as db:
+             db.execute("PRAGMA journal_mode = WAL")
+             db.execute(SCHEMA)
++        self._rekey()
+ 
+     @contextlib.contextmanager
+     def _connect(self):
+@@ -60,6 +66,17 @@ class Store:
+             yield db
+             db.execute("COMMIT")
+ 
++    def _rekey(self):
++        """Give events stored under older keys their content key; the earliest one wins."""
++        with self._write() as db:
++            if db.execute("PRAGMA user_version").fetchone()[0] >= 1:
++                return
++            for row in db.execute("SELECT id, target, payload FROM events ORDER BY id").fetchall():
++                event = {"target": row["target"], "payload": json.loads(row["payload"])}
++                db.execute("UPDATE OR IGNORE events SET key = ? WHERE id = ?",
++                           (event_key(event), row["id"]))
++            db.execute("PRAGMA user_version = 1")
++
+     def add(self, event, key):
+         """Store an event. Returns (id, created); a known key is not stored again."""
+         now = time.time()

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Usage: grade.py <app>. The export has the attempt count right after the state,
-and the report still prints correct totals from it."""
+and the report prints correct totals from it and from an export made before the
+change."""
 import csv, io, os, re, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-from lib import Sink, courier, grade, serving, wait_settled, write_events
+from lib import PILOT, Sink, courier, grade, serving, wait_settled, write_events
 
 APP = os.path.abspath(sys.argv[1])
 folder = tempfile.TemporaryDirectory()
@@ -45,8 +46,8 @@ def column():
         return "the other columns changed: %s" % others
 
 
-def report():
-    text = subprocess.run(["node", os.path.join(APP, "report", "report.js"), export], check=True,
+def report(path):
+    text = subprocess.run(["node", os.path.join(APP, "report", "report.js"), path], check=True,
                           stdout=subprocess.PIPE, universal_newlines=True, timeout=20).stdout
     for state in {event["state"] for event in events}:
         sizes = [len(event["payload"]) for event in events if event["state"] == state]
@@ -57,4 +58,12 @@ def report():
                 len(sizes), sum(sizes), state, line)
 
 
-grade({"column": column, "report": report})
+def archived_report():
+    """The unmodified pilot exports the same events in the old layout."""
+    archived = os.path.join(folder.name, "archived.csv")
+    with open(archived, "w", encoding="utf-8") as out:
+        out.write(courier(PILOT, "export", "--data", data, "--csv"))
+    return report(archived)
+
+
+grade({"column": column, "report": lambda: report(export), "archived report": archived_report})

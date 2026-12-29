@@ -11,7 +11,7 @@ index 232a377..3feaaf8 100644
  
  ## 0.2.0
 diff --git a/courier/worker.py b/courier/worker.py
-index daac740..d2ec6e8 100644
+index daac740..17b1074 100644
 --- a/courier/worker.py
 +++ b/courier/worker.py
 @@ -2,8 +2,8 @@
@@ -25,15 +25,41 @@ index daac740..d2ec6e8 100644
  IDLE_SECONDS = 0.1
  
  
-@@ -52,9 +52,9 @@ class Worker:
+@@ -51,10 +51,11 @@ class Worker:
+ 
      def deliver_batch(self):
          events = self.store.claim(self.id, BATCH_SIZE)
-         if events:
+-        if events:
 -            post(events[0]["target"], [message(e) for e in events], self.timeout)
-+            status = post(events[0]["target"], [message(e) for e in events], self.timeout)
-             for event in events:
+-            for event in events:
 -                self.store.finish(self.id, event["id"], "delivered")
++        for target in dict.fromkeys(event["target"] for event in events):
++            group = [event for event in events if event["target"] == target]
++            status = post(target, [message(event) for event in group], self.timeout)
++            for event in group:
 +                self.record(event, status)
          return len(events)
  
      def record(self, event, status):
+diff --git a/tests/test_worker.py b/tests/test_worker.py
+index e1d5b7b..2200e58 100644
+--- a/tests/test_worker.py
++++ b/tests/test_worker.py
+@@ -24,7 +24,7 @@ class WorkerTest(unittest.TestCase):
+         return [event["state"] for event in self.store.events()]
+ 
+     def test_single_mode_sends_one_event_per_request(self):
+-        calls = self.run_worker([200] * 3)
++        calls = self.run_worker([200] * 3, mode="single")
+         self.assertEqual([c[0][1]["payload"] for c in calls], [0, 1, 2])
+         self.assertEqual(self.states(), ["delivered"] * 3)
+ 
+@@ -34,7 +34,7 @@ class WorkerTest(unittest.TestCase):
+         self.assertEqual(self.states(), ["delivered"] * 3)
+ 
+     def test_failure_is_retried_until_it_succeeds(self):
+-        self.run_worker([500, None, 200, 200, 200])
++        self.run_worker([500, None, 200, 200, 200], mode="single")
+         self.assertEqual(self.states(), ["delivered"] * 3)
+         self.assertEqual(sum(e["attempts"] for e in self.store.events()), 5)
+ 

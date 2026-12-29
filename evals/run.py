@@ -20,6 +20,9 @@ REPO = os.path.dirname(EVALS)
 RESULTS = os.path.join(EVALS, "results")
 VERSIONS = ("without", "with")
 WORK_PREFIX = "courier-work-"
+# Agents that ask and wait for an answer would only measure the missing user.
+UNATTENDED = ("\n\nNobody can answer questions during this run. Make the decisions you need "
+              "yourself, and list them at the end.")
 PORT_FILES = ("README.md", "courier/__main__.py", "tools/sink.py")
 CLAUDE_TOOLS = "Bash Read Edit Write Grep Glob Skill Agent"
 # Agents must be able to run the app on localhost, and nothing may leave the sandbox.
@@ -200,7 +203,7 @@ def run_one(job, args, slots):
         app = os.path.join(work, "courier")
         base = build_app(case, version, slot, app)
         with open(os.path.join(CASES, case, "prompt.md"), encoding="utf-8") as text:
-            prompt = text.read().strip()
+            prompt = text.read().strip() + UNATTENDED
         transcript = os.path.join(run_dir, "transcript.jsonl")
         available = skills_available("codex", app, None) if harness == "codex" else None
         seconds, code = run_agent(HARNESSES[harness](prompt, app, args, run_dir), app, transcript,

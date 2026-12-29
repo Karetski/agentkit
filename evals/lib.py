@@ -82,7 +82,8 @@ def serving(app, data, *options):
             raise RuntimeError("courier serve did not start: %r" % line)
         yield line[line.index("http://"):].strip()
     finally:
-        with contextlib.suppress(ProcessLookupError):
+        # macOS answers EPERM instead of ESRCH for a group whose only process has exited.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGKILL)
         process.wait()
         process.stdout.close()

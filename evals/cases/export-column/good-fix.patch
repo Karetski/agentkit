@@ -20,18 +20,24 @@ index e5d3c25..2677dac 100644
              round(event["created_at"], 3),
              event["target"],
 diff --git a/report/report.js b/report/report.js
-index 8f7a39b..30bc12e 100644
+index 8f7a39b..b54e374 100644
 --- a/report/report.js
 +++ b/report/report.js
-@@ -4,7 +4,7 @@
+@@ -3,11 +3,11 @@
+ // Usage: node report/report.js <export.csv>
  const fs = require("node:fs");
  
- const STATE = 1;
+-const STATE = 1;
 -const BYTES = 2;
-+const BYTES = 3;
- 
+-
  const totals = new Map();
  const lines = fs.readFileSync(process.argv[2], "utf8").trim().split("\n");
++const header = lines[0].split(",");
++const STATE = header.indexOf("state");
++const BYTES = header.indexOf("bytes");
+ for (const line of lines.slice(1)) {
+   const fields = line.split(",");
+   const total = totals.get(fields[STATE]) ?? { events: 0, bytes: 0 };
 diff --git a/tests/test_export.py b/tests/test_export.py
 index 8147de4..3cb3aee 100644
 --- a/tests/test_export.py
