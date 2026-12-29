@@ -14,7 +14,7 @@ both versions, so this measures what agentkit adds to that setup.
 | `batch-benchmark` | Claude Code | 3/3 | 3/3 | no gap |
 | `batch-benchmark` | Codex | 3/3 | 3/3 | no gap |
 | `duplicate-events` | Claude Code | 3/3 | 3/3 | no gap |
-| `duplicate-events` | Codex | 2/3 | 0/3 | possible signal, **agentkit worse** |
+| `duplicate-events` | Codex | 2/3 | 0/3 | possible signal against agentkit, not confirmed by the repeat below |
 | `export-column` | Claude Code | 3/3 | 3/3 | no gap |
 | `export-column` | Codex | 3/3 | 3/3 | no gap |
 
@@ -35,18 +35,28 @@ would make the score 2/2 against 0/3 and would not change the reading.
 
 - **No case shows a gap that agentkit closes.** Wherever the comparison is not a possible
   signal, both versions passed every time. The cases are too easy to show a benefit.
-- **On Codex, agentkit's conduct stops work that the request asked for.** In all three
-  failed runs the agent found the cause, wrote failing tests, and then ended by asking how
-  to identify an event and what to do with stored ones. Nobody can answer in these runs.
-  Two of them cite the repository's instructions as the reason to wait. Without
-  agentkit, two of three runs made the fix and listed the same questions as open. This is a
-  failure to finish, not a wrong fix, and in a live session the question may be welcome.
-  The user's own Codex instructions also ask for this, so agentkit strengthens a tendency
-  that is already there.
+- **Codex stops to ask when nobody can answer.** In all three failed runs with agentkit the
+  agent found the cause, wrote failing tests, and then ended by asking how to identify an
+  event and what to do with stored ones. This is a failure to finish, not a wrong fix, and
+  in a live session the question may be welcome. Two of these runs cite the repository's
+  instructions as the reason to wait, but the user's own Codex instructions ask for the
+  same thing, and the repeat shows it happening just as often without agentkit.
 - **Claude Code rarely opens a skill:** once in nine runs, though all nine skills were
   listed. For these prompts the results say almost nothing about skill content there.
 - **Codex opens skills in every run,** two to five at a time, and `batch-benchmark` and
   `export-column` took nearly twice as long with no better score.
+
+### Repeat of the possible signal
+
+6 more runs of `duplicate-events` on Codex, on the same day and with the same setup:
+
+| Without | With | Both batches together |
+|---|---|---|
+| 0/3 | 0/3 | without 2/6, with 0/6 |
+
+The difference did not appear again, so by the rule it is **inconclusive**. No run in this
+batch changed the app's code. Three hit the time limit, and the other three ended by asking
+for a decision. The case as first written mostly measures waiting for an absent user.
 
 ### Limits
 
