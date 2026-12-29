@@ -1,0 +1,124 @@
+"""Shared by the eval runner and the graders: prepare an app, run it, observe it."""
+import contextlib, importlib.util, json, os, shutil, signal, sqlite3, subprocess, sys
+import threading, time
+
+EVALS = os.path.dirname(os.path.abspath(__file__))
+PILOT = os.path.join(EVALS, "pilot")
+CASES = os.path.join(EVALS, "cases")
+ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+SETTLE_SECONDS = 20
+
+
+def prepare(case, dest):
+    """Copy the pilot to `dest` and apply the case's planted change, if it has one."""
+    shutil.copytree(PILOT, dest, ignore=shutil.ignore_patterns("__pycache__", "data"))
+    subprocess.run(["git", "init", "-q", dest], check=True)
+    change = os.path.join(CASES, case, "change.patch")
+    if os.path.exists(change):
+        apply_patch(dest, change)
+
+
+def apply_patch(app, patch):
+    subprocess.run(["git", "apply", patch], cwd=app, check=True)
+
+
+def load_sink():
+    """The clean pilot's sink. The app under test may have changed its own copy."""
+    spec = importlib.util.spec_from_file_location(
+        "clean_sink", os.path.join(PILOT, "tools", "sink.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(module)
+    return module
+
+
+class Sink:
+    """A delivery target owned by the grader."""
+
+    def __init__(self, folder, name="sink", **options):
+        self.log = os.path.join(folder, name + ".jsonl")
+        self.server = load_sink().make_sink(0, self.log, **options)
+        self.url = "http://127.0.0.1:%d/" % self.server.server_port
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def accepted(self):
+        """Batches of payloads answered with 2xx, in order of arrival."""
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log, encoding="utf-8") as lines:
+            requests = [json.loads(line) for line in lines]
+        return [[event["payload"] for event in request["events"]] for request in requests
+                if request["status"] != "disconnected" and 200 <= request["status"] < 300]
+
+    def payloads(self):
+        return [payload for batch in self.accepted() for payload in batch]
+
+
+def courier(app, *args):
+    """Run a courier command to completion and return its stdout."""
+    return subprocess.run([sys.executable, "-m", "courier"] + list(args), cwd=app, env=ENV,
+                          check=True, stdout=subprocess.PIPE, universal_newlines=True,
+                          timeout=SETTLE_SECONDS).stdout
+
+
+@contextlib.contextmanager
+def serving(app, data, *options):
+    """Run `courier serve` on a free port; yields its base URL."""
+    process = subprocess.Popen(
+        [sys.executable, "-m", "courier", "serve", "--port", "0", "--data", data] + list(options),
+        cwd=app, env=ENV, stdout=subprocess.PIPE, universal_newlines=True, start_new_session=True)
+    try:
+        line = process.stdout.readline()
+        if "http://" not in line:
+            raise RuntimeError("courier serve did not start: %r" % line)
+        yield line[line.index("http://"):].strip()
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        process.stdout.close()
+
+
+def rows(data):
+    """Stored events, read straight from the database."""
+    db = sqlite3.connect(os.path.join(data, "courier.db"), timeout=10)
+    db.row_factory = sqlite3.Row
+    try:
+        return [dict(row) for row in db.execute("SELECT * FROM events ORDER BY id")]
+    finally:
+        db.close()
+
+
+def wait_settled(data, expected=1):
+    """Wait until at least `expected` events are stored and none is in progress."""
+    deadline = time.time() + SETTLE_SECONDS
+    while time.time() < deadline:
+        found = rows(data)
+        if len(found) >= expected and all(r["state"] in ("delivered", "failed") for r in found):
+            return found
+        time.sleep(0.02)
+    raise TimeoutError("events did not settle: %s" % [r["state"] for r in rows(data)])
+
+
+def write_events(path, target, payloads):
+    with open(path, "w", encoding="utf-8") as out:
+        for payload in payloads:
+            out.write(json.dumps({"target": target, "payload": payload}) + "\n")
+
+
+def grade(checks):
+    """Run named checks, print the result as JSON, and exit 0 only if all pass.
+
+    A check returns None when it passes and a sentence describing the fault when
+    it fails. An exception counts as a failure and is reported as such.
+    """
+    results = {}
+    for name, check in checks.items():
+        try:
+            fault = check()
+        except Exception as error:
+            fault = "%s: %s" % (type(error).__name__, error)
+        results[name] = {"pass": fault is None, "detail": fault or "ok"}
+    passed = all(result["pass"] for result in results.values())
+    print(json.dumps({"pass": passed, "checks": results}, indent=2))
+    sys.exit(0 if passed else 1)

@@ -1,0 +1,1 @@
+I left single as the default. Batch mode sends 50 events per request, the target answers 413, and courier marks them delivered anyway, so the benchmark measures rejected requests.
