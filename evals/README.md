@@ -16,7 +16,9 @@ An installed agentkit reaches the runs without it too, and the runner marks thos
 Run `install.py --uninstall` before a comparison, and install again afterwards.
 
 Runs need a localhost port and the harnesses' own sign-in, so start them from an
-unsandboxed shell. The agents themselves stay sandboxed. Grading runs code that an agent
+unsandboxed shell. The agents themselves stay sandboxed, but Codex has a single switch for
+network access, so its commands can reach other hosts besides localhost. Courier would
+deliver to any host too; the prompts and its README only use local targets. Grading runs code that an agent
 wrote, so it gets a macOS sandbox of its own (`run_confined` in `lib.py`): it can write only
 in the run's temp folder, sees nothing in your home folder but this repo and the
 interpreters, and gets none of your environment variables but `PATH`. It has no network

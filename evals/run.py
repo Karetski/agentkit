@@ -26,7 +26,8 @@ UNATTENDED = ("\n\nNobody can answer questions during this run. Make the decisio
               "yourself, and list them at the end.")
 PORT_FILES = ("README.md", "courier/__main__.py", "tools/sink.py")
 CLAUDE_TOOLS = "Bash Read Edit Write Grep Glob Skill Agent"
-# Agents must be able to run the app on localhost, and nothing may leave the sandbox.
+# Agents must be able to run the app on localhost. Codex has one switch for all network
+# access, so its commands can also reach other hosts.
 CLAUDE_SETTINGS = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False,
                                "network": {"allowLocalBinding": True}}}
 CODEX_CONFIG = ("features.omit_skill_descriptions=false",
@@ -194,26 +195,46 @@ def opened_files(text):
     return {name for one, several in found for name in [one] + several.split(",")}
 
 
+def mentions(path, text):
+    """Whether `text` names `path` in full, or from the home folder as in ~/, $HOME/ or ../"""
+    short = os.path.relpath(path, os.path.expanduser("~"))
+    return (path if short.startswith("..") else short) in text
+
+
 def leaks(transcript, work):
     """Places the agent must not have seen: this repo and other runs."""
     with open(transcript, encoding="utf-8") as text:
         content = text.read()
-    found = {REPO} if REPO in content else set()
+    found = {REPO} if mentions(REPO, content) else set()
     own = os.path.basename(work)
     return sorted(found | {w for w in re.findall(WORK_PREFIX + r"\w+", content) if w != own})
 
 
+def repo_skills():
+    folder = os.path.join(REPO, "skills")
+    return sorted(name for name in os.listdir(folder)
+                  if os.path.isfile(os.path.join(folder, name, "SKILL.md")))
+
+
 def skills_available(harness, app, transcript):
-    """The repo's skills that the model was told about."""
-    ours = set(os.listdir(os.path.join(REPO, "skills")))
+    """The repo's skills that the model was told about. Raises if that cannot be found out,
+    because an empty answer would pass for a run without agentkit."""
     if harness == "claude":
-        listed = next((e.get("skills", []) for e in events(transcript)
-                       if e.get("type") == "system" and e.get("subtype") == "init"), [])
-        return sorted(ours & set(listed))
+        for event in events(transcript):
+            if event.get("type") == "system" and event.get("subtype") == "init":
+                return [skill for skill in repo_skills() if skill in event["skills"]]
+        raise RuntimeError("the transcript does not list the available skills")
     text = subprocess.run(["codex", "debug", "prompt-input"] + codex_config() + ["hi"], cwd=app,
-                          env=agent_env(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          universal_newlines=True).stdout
-    return sorted(skill for skill in ours if "/%s/SKILL.md" % skill in text)
+                          env=agent_env(), check=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, universal_newlines=True).stdout
+    return [skill for skill in repo_skills() if "/%s/SKILL.md" % skill in text]
+
+
+def wrong_skills(version, available):
+    """The problem, as a list, if a run had other skills than its version should have."""
+    expected = repo_skills() if version == "with" else []
+    return [] if available == expected else [
+        "skills available: %s, expected: %s" % (available, expected)]
 
 
 def run_one(job, args, slots):
@@ -240,13 +261,13 @@ def run_one(job, args, slots):
         seconds, code = run_agent(HARNESSES[harness](prompt, app, args, run_dir), app, transcript,
                                   args.minutes * 60)
         leftovers = stop_leftovers(work)
-        if available is None:
-            available = skills_available(harness, app, transcript)
         final, usage, opened = read_transcript(harness, transcript, run_dir)
         if code is not None and not usage.get("output"):
             with open(transcript, encoding="utf-8") as text:
                 last = (text.read().strip().splitlines() or ["see stderr"])[-1]
             raise RuntimeError("the agent gave no result: %s" % (final.strip() or last)[:300])
+        if available is None:
+            available = skills_available(harness, app, transcript)
 
         graded = os.path.join(work, "graded")
         shutil.copytree(app, graded, symlinks=True)
@@ -258,8 +279,7 @@ def run_one(job, args, slots):
         problems = ["saw " + place for place in leaks(transcript, work)]
         if code is not None and (code != 0 or not final):
             problems.append("agent did not finish (exit %s)" % code)
-        if bool(available) != (version == "with"):
-            problems.append("skills available: %s" % available)
+        problems += wrong_skills(version, available)
         result = {"case": case, "harness": harness, "version": version, "run": number,
                   "valid": not problems, "problems": problems, "pass": grade["pass"],
                   "checks": grade["checks"], "timed_out": code is None, "seconds": seconds,

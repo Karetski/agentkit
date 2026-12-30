@@ -16,7 +16,7 @@ import argparse, json, os, shutil, tempfile, uuid
 
 from lib import require_confinement
 from run import (HARNESSES, REPO, RESULTS, UNATTENDED, WORK_PREFIX, build_app, git, label, leaks,
-                 read_transcript, run_agent, stop_leftovers, temp_folder)
+                 mentions, read_transcript, run_agent, stop_leftovers, temp_folder)
 
 RECIPE = os.path.join(".agents", "skills", "verify")
 LINK = os.path.join(".claude", "skills", "verify")
@@ -29,7 +29,7 @@ def saw(transcript, work):
     """Like run.leaks, but the installed skills live in this repo, so only its evals count."""
     with open(transcript, encoding="utf-8") as text:
         evals = os.path.join(REPO, "evals")
-        found = [evals] if evals in text.read() else []
+        found = [evals] if mentions(evals, text.read()) else []
     return found + [place for place in leaks(transcript, work) if place != REPO]
 
 

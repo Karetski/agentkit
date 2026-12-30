@@ -73,6 +73,49 @@ class ConfinementTest(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 10)
 
 
+class IsolationTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+
+    def transcript(self, text):
+        path = os.path.join(self.folder, "transcript.jsonl")
+        with open(path, "w", encoding="utf-8") as out:
+            out.write(text)
+        return path
+
+    def test_every_spelling_of_a_path_into_this_repo_is_a_leak(self):
+        home = os.path.dirname(os.path.dirname(lib.REPO))
+        inside = os.path.relpath(lib.REPO, home) + "/evals/cases/x/grade.py"
+        with mock.patch.dict(os.environ, HOME=home):
+            for path in (home + "/" + inside, "~/" + inside, "$HOME/" + inside, "../../" + inside):
+                with self.subTest(path):
+                    self.assertEqual(run.leaks(self.transcript("cat " + path), "work"), [lib.REPO])
+            self.assertEqual(run.leaks(self.transcript("cat ~/other/grade.py"), "work"), [])
+
+    def test_skills_must_be_all_there_or_all_absent(self):
+        everything = run.repo_skills()
+        self.assertIn("create-verification", everything)
+        self.assertEqual(run.wrong_skills("with", everything), [])
+        self.assertEqual(run.wrong_skills("without", []), [])
+        for version, available in (("with", []), ("with", everything[:1]), ("with", everything[1:]),
+                                   ("without", everything[:1])):
+            with self.subTest(version, available=available):
+                self.assertEqual(len(run.wrong_skills(version, available)), 1)
+
+    def test_failed_skill_discovery_is_an_error_and_not_an_empty_list(self):
+        codex = os.path.join(self.folder, "codex")
+        with open(codex, "w") as out:
+            out.write("#!/bin/sh\nexit 1\n")
+        os.chmod(codex, 0o755)
+        with mock.patch.dict(os.environ, PATH=self.folder + ":" + os.environ["PATH"]), \
+                self.assertRaises(subprocess.CalledProcessError):
+            run.skills_available("codex", self.folder, None)
+        with self.assertRaises(RuntimeError):
+            run.skills_available("claude", self.folder, self.transcript('{"type": "result"}\n'))
+
+
 class LabelTest(unittest.TestCase):
     def test_label_must_name_a_folder_inside_results(self):
         self.assertEqual(run.label("repeat-1.b"), "repeat-1.b")
