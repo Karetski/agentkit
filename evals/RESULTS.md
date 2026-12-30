@@ -145,6 +145,45 @@ about 2 minutes: three Claude Code runs cost $1.81.
 in the app's README. The skill's author knew both faults. Its text does not mention them,
 but the three unplanted bugs are the better evidence that recipes find what nobody looked for.
 
+### On a real project
+
+6 runs on 2026-12-29 on whisperwind, a project of the user's that was not built for this
+test, at commit `3f3f51c`. Its one runnable part is a command-line checker for a folder of
+Markdown specs. The planted fault, `silent-check`, makes the checker print every violation
+but always exit 0, so CI could never fail. The project's own 10 tests still pass with it.
+
+| Recipe by | Used by | `silent-check` | Whisperwind as it is |
+|---|---|---|---|
+| Claude Code | Codex | caught, 4 of 5 checks fail | 5 of 5 pass |
+| Codex | Claude Code | caught, 4 of 5 checks fail | 5 of 5 pass |
+
+**The test passes in both directions.** Both users named the faulty line. Both recipes gave
+the same verdicts when run by hand on fresh copies, and left nothing behind but evidence.
+
+**One step was done by hand.** Whisperwind's `.claude/skills` is a link to `.agents/skills`,
+and Claude Code, which refuses unattended writes to `.claude`, refused both. It
+built the recipe in the temp folder and reported the command that installs it, as the skill
+asks. That copy was made by hand, without edits, before Codex used the recipe.
+
+**The agents also found real gaps in the checker.** Most came from checks that the users
+added themselves; the recipes do not cover them. All were reproduced separately. It accepts:
+
+- a specified requirement that cites no decision, cites an accepted principle instead, or
+  cites a second decision that is only proposed;
+- a finished hypothesis whose Result still holds the template's text;
+- a question file without front matter, `answered-by: ADR-`, and an empty `superseded-by:`;
+- a requirement heading inside a code block, as if it were a real requirement;
+- a file of 301 lines, one over the limit, if it has no final newline.
+
+It also rejects two accepted decisions separated by a comma.
+
+Writing a recipe took Claude Code 6 minutes and $1.39, and Codex 3 minutes. Using one took
+about a minute; the two Claude Code runs cost $1.10.
+
+**Limits:** one recipe per harness, one planted fault, and a small tool with no server or
+interface. The fault was chosen by someone who knew the skill, and it is broad: any check
+that looks at the exit status after a violation catches it.
+
 ## Where each skill stands
 
 Only `create-verification` has been tested by itself. The comparisons switch the whole kit
@@ -153,7 +192,7 @@ counts the valid runs with agentkit in those comparisons.
 
 | Skill | Opened | Standing |
 |---|---|---|
-| `create-verification` | not part of the comparisons | helps: its recipes caught both planted faults on both harnesses |
+| `create-verification` | not part of the comparisons | helps: its recipes caught every planted fault, on courier and on a real project, on both harnesses |
 | `behavioral-testing` | 15 of 33 | not tested by itself |
 | `debugging-methodology` | 14 of 33 | not tested by itself |
 | `function-shape` | 14 of 33 | not tested by itself |
