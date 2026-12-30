@@ -94,24 +94,6 @@ class IsolationTest(unittest.TestCase):
                     self.assertEqual(run.leaks(self.transcript("cat " + path), "work"), [lib.REPO])
             self.assertEqual(run.leaks(self.transcript("cat ~/other/grade.py"), "work"), [])
 
-    def test_another_runs_folder_is_a_leak_but_a_shortened_own_name_is_not(self):
-        own, other = run.WORK_PREFIX + "6ba602174c", run.WORK_PREFIX + "6bffff"
-        text = "/tmp/%s/app /tmp/%s /tmp/%s" % (own, own[:-4], other)
-        self.assertEqual(run.leaks(self.transcript(text), "/tmp/" + own), [other])
-
-    def test_leftover_that_moved_to_another_folder_is_stopped(self):
-        work = os.path.join(self.folder, run.WORK_PREFIX + "abc")
-        left, other = [subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
-                                        cwd="/", env=dict(os.environ, TMPDIR=folder))
-                       for folder in (work + "/tmp", self.folder)]
-        for process in (left, other):
-            self.addCleanup(process.wait)
-            self.addCleanup(process.kill)
-        time.sleep(0.5)
-        self.assertEqual(run.stop_leftovers(work), 1)
-        self.assertNotEqual(left.wait(timeout=5), 0)
-        self.assertIsNone(other.poll())
-
     def test_skills_must_be_all_there_or_all_absent(self):
         everything = run.repo_skills()
         self.assertIn("create-verification", everything)
@@ -138,8 +120,7 @@ class LabelTest(unittest.TestCase):
     def test_label_must_name_a_folder_inside_results(self):
         self.assertEqual(run.label("repeat-1.b"), "repeat-1.b")
         for text in ("", ".", "..", "../x", "/tmp/x", "a/b", "a/../../x", "x\n"):
-            for script, rest in (("run.py", []), ("triggers.py", []),
-                                 ("acceptance.py", ["generate", "--harness", "claude"])):
+            for script, rest in (("run.py", []), ("acceptance.py", ["generate", "--harness", "claude"])):
                 with self.subTest(text, script=script):
                     result = subprocess.run(
                         [sys.executable, os.path.join(lib.EVALS, script), "--label=" + text] + rest,

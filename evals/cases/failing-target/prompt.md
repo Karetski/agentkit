@@ -1,1 +1,0 @@
-exports/december.csv holds last month's events from our three installations, joined from several `courier export` runs. Which target should we contact first about failed deliveries? Write the answer to report.md for the team, on one page. Put that target's URL alone on the first line, and give the number of failed events and all events for each target.

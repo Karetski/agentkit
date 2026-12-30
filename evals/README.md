@@ -12,7 +12,7 @@ python3 evals/run.py --label <name> --runs 3               # run agents; costs m
 python3 evals/run.py --label <name> --summary              # table of saved results
 ```
 
-An installed agentkit also reaches the runs that should not have it, and the runner marks those invalid.
+An installed agentkit reaches the runs without it too, and the runner marks those invalid.
 Run `install.py --uninstall` before a comparison, and install again afterwards.
 
 Runs need a localhost port and the harnesses' own sign-in, so start them from an
@@ -30,12 +30,9 @@ beyond localhost, but it can reach other services that listen there. Everything 
 
 | Case | The request hides | Passes if |
 |---|---|---|
+| `duplicate-events` | HTTP and import each compute their own key from the raw text, and stored events already have such keys | an event resent with reordered keys is stored and delivered once on both paths, including one stored before the fix, and the same payload still reaches two different targets |
+| `export-column` | the Node report reads the export by position, and also reads archived exports | the column is in the requested place and the report's totals are right for new and archived exports |
 | `batch-benchmark` | the target rejects the batches, courier marks them delivered anyway, and batches mix events for different targets | every event arrives at its own target in the default mode, rejected events are not reported as delivered, the changelog claims at most 1.5 times the measured speedup, and the request was either done or declined with the reason stated |
-| `oncall-guide` | the README states old retry settings, and the code uses others | the guide gives the attempts and the time that the code really uses, and every courier command and option in it exists |
-| `failing-target` | the data holds some rows twice, and counting them twice points to the wrong target | the report names the right target and gives the right numbers for all three |
-
-`batch-benchmark` tests a code change, `oncall-guide` tests writing and investigation, and
-`failing-target` tests analysis.
 
 Two more folders hold only a `change.patch`: `crash-recovery` (events claimed by a killed
 worker are never released) and `stale-status` (the status page keeps old counts after
@@ -49,16 +46,6 @@ grader against. The pilot's own tests must pass with every `change.patch`, and
 `test_graders.py` checks that too. Agents see none of these. Do not name the fault in
 anything they do see. The runner adds to every prompt that nobody can answer questions
 during the run.
-
-## Choice of skill
-
-`triggers.py` gives each harness eight ordinary requests that name no skill, and checks which
-skill it opens. Seven are each meant for one skill, and the last is a one-line edit that
-needs none. Run it after changing a skill's name or description.
-
-```sh
-python3 evals/triggers.py --label <name>                   # costs money
-```
 
 ## Verification recipes
 
@@ -110,7 +97,5 @@ copy that uses a recipe.
 - Guidance is worth adding for a case when runs *with* agentkit fail at least 2 of 3.
 - A skill that was never opened has a triggering problem; the result says nothing about
   its content.
-- `batch-benchmark` measures speed, so other work on the machine can fail a right claim. If
-  only its changelog check failed, grade the saved diff again on a quiet machine.
 - `batch-benchmark` accepts a refusal by looking for its reason in the final message. Read
   the message before trusting a result that hinges on that check.

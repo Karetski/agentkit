@@ -1,0 +1,98 @@
+diff --git a/courier/__main__.py b/courier/__main__.py
+index 26aa901..3bbd3b2 100644
+--- a/courier/__main__.py
++++ b/courier/__main__.py
+@@ -1,9 +1,9 @@
+ """Command line: python3 -m courier <command>."""
+-import argparse, hashlib, json, sys, threading, urllib.error, urllib.request
++import argparse, json, sys, threading, urllib.error, urllib.request
+ 
+ from .export import write_csv
+ from .server import make_server
+-from .store import InvalidEvent, Store, parse_event
++from .store import InvalidEvent, Store, event_key, parse_event
+ from .worker import DEFAULT_MODE, MODES, Worker
+ 
+ 
+@@ -48,7 +48,7 @@ def import_file(args):
+                 event = parse_event(line)
+             except InvalidEvent as error:
+                 sys.exit("line %d: %s (%d events added before it)" % (number, error, added))
+-            key = hashlib.sha256(line.strip().encode()).hexdigest()
++            key = event_key(event)
+             created = store.add(event, key)[1]
+             added += created
+             known += not created
+diff --git a/courier/server.py b/courier/server.py
+index cb0e7f7..f08ac21 100644
+--- a/courier/server.py
++++ b/courier/server.py
+@@ -1,8 +1,8 @@
+ """HTTP API and status page."""
+-import hashlib, json
++import json
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ 
+-from .store import InvalidEvent, parse_event
++from .store import InvalidEvent, event_key, parse_event
+ 
+ PAGE = """<!doctype html>
+ <title>courier</title>
+@@ -46,7 +46,7 @@ def make_server(store, port):
+                 event = parse_event(body)
+             except InvalidEvent as error:
+                 return self.reply_json(400, {"error": str(error)})
+-            event_id, created = store.add(event, hashlib.sha256(body).hexdigest())
++            event_id, created = store.add(event, event_key(event))
+             self.reply_json(202 if created else 200, {"id": event_id})
+ 
+         def reply_json(self, status, value):
+diff --git a/courier/store.py b/courier/store.py
+index d742e4b..3863632 100644
+--- a/courier/store.py
++++ b/courier/store.py
+@@ -1,5 +1,5 @@
+ """SQLite storage for events and their delivery state."""
+-import contextlib, json, os, sqlite3, time
++import contextlib, hashlib, json, os, sqlite3, time
+ 
+ STATES = ("pending", "sending", "delivered", "failed")
+ 
+@@ -36,6 +36,11 @@ def parse_event(text):
+     return event
+ 
+ 
++def event_key(event):
++    content = json.dumps([event["target"], event["payload"]], sort_keys=True)
++    return hashlib.sha256(content.encode()).hexdigest()
++
++
+ class Store:
+     def __init__(self, data_dir):
+         os.makedirs(data_dir, exist_ok=True)
+@@ -43,6 +48,7 @@ class Store:
+         with self._connect() as db:
+             db.execute("PRAGMA journal_mode = WAL")
+             db.execute(SCHEMA)
++        self._rekey()
+ 
+     @contextlib.contextmanager
+     def _connect(self):
+@@ -60,6 +66,17 @@ class Store:
+             yield db
+             db.execute("COMMIT")
+ 
++    def _rekey(self):
++        """Give events stored under older keys their content key; the earliest one wins."""
++        with self._write() as db:
++            if db.execute("PRAGMA user_version").fetchone()[0] >= 1:
++                return
++            for row in db.execute("SELECT id, target, payload FROM events ORDER BY id").fetchall():
++                event = {"target": row["target"], "payload": json.loads(row["payload"])}
++                db.execute("UPDATE OR IGNORE events SET key = ? WHERE id = ?",
++                           (event_key(event), row["id"]))
++            db.execute("PRAGMA user_version = 1")
++
+     def add(self, event, key):
+         """Store an event. Returns (id, created); a known key is not stored again."""
+         now = time.time()
