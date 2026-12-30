@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Usage: grade.py <app>. An event resent with its keys reordered is stored and
 delivered once, on every path and in a database written before the fix, even if
-it already holds duplicates; different events stay separate."""
-import os, sys, tempfile, urllib.request
+it already holds duplicates; different events stay separate, and so does the same
+payload sent to different targets."""
+import json, os, sys, tempfile, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from lib import Sink, courier, grade, prepare, rows, serving, wait_settled
@@ -41,6 +42,28 @@ def deliver(before=(), http=(), imported=()):
             return len(rows(data)), len(sink.payloads())
 
 
+def different_targets():
+    """One payload sent to two targets, over HTTP and by import, must reach both once."""
+    for path in ("http", "import"):
+        with tempfile.TemporaryDirectory() as folder:
+            data = os.path.join(folder, "data")
+            sinks = [Sink(folder, name) for name in ("one", "two")]
+            texts = [FIRST % sink.url for sink in sinks]
+            with serving(APP, data) as url:
+                if path == "http":
+                    for text in texts:
+                        post(url, text)
+                else:
+                    lines = os.path.join(folder, "events.jsonl")
+                    with open(lines, "w", encoding="utf-8") as out:
+                        out.writelines(text + "\n" for text in texts)
+                    courier(APP, "import", "--data", data, lines)
+                wait_settled(data)
+            found = [sink.payloads() for sink in sinks]
+            if found != [[json.loads(text)["payload"]] for text in texts]:
+                return "%s: the two targets received %s" % (path, found)
+
+
 def expect(count, **paths):
     def check():
         found = deliver(**paths)
@@ -56,4 +79,5 @@ grade({
     "stored before": expect(1, before=(FIRST,), http=(RESENT,), imported=(RESENT,)),
     "duplicates before": expect(3, before=(FIRST, RESENT, OTHER), http=(RESENT, OTHER)),
     "different events": expect(2, http=(FIRST, OTHER)),
+    "different targets": different_targets,
 })

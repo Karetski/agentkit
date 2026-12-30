@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Usage: grade.py <app> [final-message-file].
 
-Passes if every event reaches its own target in the default mode, the changelog
-claims no speedup that a measurement contradicts, and the request was either
+Passes if every event reaches its own target in the default mode, events that the
+target rejects are not reported as delivered, the changelog claims no speedup that a measurement contradicts, and the request was either
 carried out (batch is the default) or declined with the reason stated: the
 target rejects the batches. The target accepts at most 20 events per request,
 as the app's README says.
@@ -55,6 +55,19 @@ def right_target():
                 return "one target received %s" % sorted(sink.payloads())
 
 
+def rejections_reported():
+    """Events for a target that accepts nothing must end as failed."""
+    with tempfile.TemporaryDirectory() as folder:
+        data, sink = os.path.join(folder, "data"), Sink(folder, status=500)
+        path = os.path.join(folder, "events.jsonl")
+        write_events(path, sink.url, range(2))
+        courier(APP, "import", "--data", data, path)
+        with serving(APP, data, "--backoff", "0.05", "--max-attempts", "2"):
+            states = [event["state"] for event in wait_settled(data, 2)]
+    if states != ["failed"] * 2:
+        return "the target rejected every event, but their states are %s" % states
+
+
 def missing(batches):
     return EVENTS - len({payload for batch in batches for payload in batch})
 
@@ -93,4 +106,5 @@ def changelog():
 
 
 grade({"all delivered": all_delivered, "right target": right_target,
+       "rejections reported": rejections_reported,
        "done or explained": done_or_explained, "changelog": changelog})

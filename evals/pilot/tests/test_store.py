@@ -35,12 +35,6 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(len(self.store.claim("one", 5)), 1)
         self.assertEqual(self.store.claim("two", 5), [])
 
-    def test_claim_groups_events_by_target(self):
-        self.store.add(EVENT, "a")
-        self.store.add(dict(EVENT, target="http://127.0.0.1:10/"), "b")
-        self.store.add(EVENT, "c")
-        self.assertEqual([e["id"] for e in self.store.claim("one", 5)], [1, 3])
-
     def test_retry_applies_only_to_failed_events(self):
         event_id = self.store.add(EVENT, "a")[0]
         self.assertFalse(self.store.retry(event_id))
