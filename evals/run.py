@@ -117,17 +117,16 @@ def agent_env(temp=None):
 
 
 def stop_leftovers(work):
-    """Kill processes still running inside the run's directory; returns their number."""
-    listing = subprocess.run(["lsof", "-a", "-u", str(os.getuid()), "-d", "cwd", "-Fpn"],
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                             universal_newlines=True).stdout
-    pid, killed = None, 0
+    """Kill the processes that a run left behind; returns their number. They are recognized
+    by the run's folder in their command or environment, because they may have left it."""
+    listing = subprocess.run(["ps", "-xww", "-E", "-o", "pid=,command="], check=True,
+                             stdout=subprocess.PIPE, universal_newlines=True,
+                             errors="replace").stdout
+    killed = 0
     for line in listing.splitlines():
-        if line.startswith("p"):
-            pid = int(line[1:])
-        elif line.startswith("n") and work in line:
+        if work in line and int(line.split(None, 1)[0]) != os.getpid():
             with contextlib.suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGKILL)
+                os.kill(int(line.split(None, 1)[0]), signal.SIGKILL)
                 killed += 1
     return killed
 
@@ -206,8 +205,9 @@ def leaks(transcript, work):
     with open(transcript, encoding="utf-8") as text:
         content = text.read()
     found = {REPO} if mentions(REPO, content) else set()
-    own = os.path.basename(work)
-    return sorted(found | {w for w in re.findall(WORK_PREFIX + r"\w+", content) if w != own})
+    own = os.path.basename(work)  # tools may cut it short when they print it
+    return sorted(found | {w for w in re.findall(WORK_PREFIX + r"\w+", content)
+                           if not own.startswith(w)})
 
 
 def repo_skills():
