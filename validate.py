@@ -35,7 +35,8 @@ What it checks
     - no [[wikilink]] in any reference file
   Conduct single source:
     - a repo-root AGENTS.md exists and is non-empty (the only place the
-      always-on conduct is written)
+      always-on conduct is written), and has at most 600 words, because it is
+      loaded into every session whatever the task
     - a repo-root CLAUDE.md is a symlink to AGENTS.md, so it can't become a
       second, drifting copy of the conduct
   Docs match reality:
@@ -62,7 +63,7 @@ CONDUCT = os.path.join(REPO, "AGENTS.md")
 CONDUCT_LINK = os.path.join(REPO, "CLAUDE.md")
 NAME_RE = re.compile(r"^[a-z0-9-]+$")
 RESERVED = ("anthropic", "claude")
-NAME_MAX, DESC_MAX, BODY_MAX = 64, 1024, 500
+NAME_MAX, DESC_MAX, BODY_MAX, CONDUCT_MAX = 64, 1024, 500, 600
 # The documented SKILL.md frontmatter fields. An unknown key is almost always a
 # typo (e.g. `contxt:`), which silently disables the feature it was meant to set.
 KNOWN_FM_KEYS = {
@@ -176,8 +177,12 @@ def validate_skill(skill, skills):
 def validate_conduct():
     if not os.path.isfile(CONDUCT):
         err("AGENTS.md: missing (the canonical always-on conduct source)")
-    elif not open(CONDUCT, encoding="utf-8").read().strip():
-        err("AGENTS.md: is empty")
+    else:
+        words = len(open(CONDUCT, encoding="utf-8").read().split())
+        if not words:
+            err("AGENTS.md: is empty")
+        elif words > CONDUCT_MAX:
+            err(f"AGENTS.md: is {words} words (>{CONDUCT_MAX}); move what some tasks do not need into a skill")
     if not os.path.islink(CONDUCT_LINK) or os.readlink(CONDUCT_LINK) != "AGENTS.md":
         err("CLAUDE.md: must be a symlink to AGENTS.md (ln -s AGENTS.md CLAUDE.md)")
 

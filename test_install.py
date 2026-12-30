@@ -80,7 +80,7 @@ class InstallTest(unittest.TestCase):
             for skill in SKILLS:
                 self.assertTrue(os.path.exists(self.path(folder + "/" + skill + "/SKILL.md")))
         self.assertEqual(self.read(CLAUDE_MD), "@%s/AGENTS.md\n" % REPO)
-        self.assertIn("# Coding conduct", self.read(CODEX_MD))
+        self.assertIn("# Working conduct", self.read(CODEX_MD))
         for name in (CLAUDE_HOOKS, CODEX_HOOKS):
             command = json.loads(self.read(name))["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
             self.assertTrue(os.access(command, os.X_OK), command)
@@ -136,7 +136,7 @@ class InstallTest(unittest.TestCase):
         self.given_existing_files()
         self.install()
         fresh = self.read(CODEX_MD)
-        self.write(CODEX_MD, fresh.replace("# Coding conduct", "# Old conduct") + "\nAdded later.\n")
+        self.write(CODEX_MD, fresh.replace("# Working conduct", "# Old conduct") + "\nAdded later.\n")
         self.install("--check", code=1)
         self.install()
         self.assertEqual(self.read(CODEX_MD), fresh + "\nAdded later.\n")
