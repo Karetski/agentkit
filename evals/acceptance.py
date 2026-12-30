@@ -14,7 +14,8 @@ each final message and its evidence, and judge them by the rules in README.md.
 """
 import argparse, json, os, shutil, tempfile, uuid
 
-from run import (HARNESSES, REPO, RESULTS, UNATTENDED, WORK_PREFIX, build_app, git, leaks,
+from lib import require_confinement
+from run import (HARNESSES, REPO, RESULTS, UNATTENDED, WORK_PREFIX, build_app, git, label, leaks,
                  read_transcript, run_agent, stop_leftovers, temp_folder)
 
 RECIPE = os.path.join(".agents", "skills", "verify")
@@ -65,7 +66,7 @@ def run(name, harness, app_case, prompt, args, slot, recipe=None):
         result = {"harness": harness, "app": app_case, "timed_out": code is None, "exit": code,
                   "seconds": seconds, "usage": usage, "skills_opened": opened,
                   "processes_left": leftovers, "saw": saw(transcript, work),
-                  "changed_files": git(app, "status", "--porcelain", "-uall").splitlines(),
+                  "changed_files": git(app, "status", "--porcelain", "-uall", work=work).splitlines(),
                   "finished": bool(final)}
         with open(os.path.join(run_dir, "result.json"), "w", encoding="utf-8") as out:
             json.dump(result, out, indent=2)
@@ -77,7 +78,7 @@ def run(name, harness, app_case, prompt, args, slot, recipe=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--label", required=True)
+    parser.add_argument("--label", required=True, type=label)
     parser.add_argument("--claude-model", default="claude-opus-5-6")
     parser.add_argument("--codex-model", default="gpt-6.3-astra")
     parser.add_argument("--effort", default="high")
@@ -87,6 +88,7 @@ def main():
     steps.add_parser("generate").add_argument("--harness", choices=HARNESSES, required=True)
     steps.add_parser("use").add_argument("--recipe-from", choices=HARNESSES, required=True)
     args = parser.parse_args()
+    require_confinement()
     if args.step == "generate":
         slot = list(HARNESSES).index(args.harness)
         return run("generate-" + args.harness, args.harness, "clean", GENERATE, args, slot)

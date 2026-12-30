@@ -7,6 +7,7 @@ conduct in the project, once without.
 
 ```sh
 python3 evals/test_graders.py                              # check the graders; no agents
+python3 evals/test_run.py                                  # check the runner's safeguards; no agents
 python3 evals/run.py --label <name> --runs 3               # run agents; costs money
 python3 evals/run.py --label <name> --summary              # table of saved results
 ```
@@ -15,7 +16,12 @@ An installed agentkit reaches the runs without it too, and the runner marks thos
 Run `install.py --uninstall` before a comparison, and install again afterwards.
 
 Runs need a localhost port and the harnesses' own sign-in, so start them from an
-unsandboxed shell. The agents themselves stay sandboxed. For a long batch on a Mac, put
+unsandboxed shell. The agents themselves stay sandboxed. Grading runs code that an agent
+wrote, so it gets a macOS sandbox of its own (`run_confined` in `lib.py`): it can write only
+in the run's temp folder, sees nothing in your home folder but this repo and the
+interpreters, and gets none of your environment variables but `PATH`. It has no network
+beyond localhost, but it can reach other services that listen there. Everything here except
+`run.py --summary` therefore needs macOS and a shell that is not itself sandboxed. For a long batch on a Mac, put
 `caffeinate -i` in front: idle sleep pauses the agents and can stretch a batch by hours.
 
 ## Cases

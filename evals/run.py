@@ -7,16 +7,17 @@
 
 Each run gets a fresh copy of the pilot in its own temp directory, as a git
 repo with one commit. The versions differ only in whether agentkit's skills
-and conduct are in that repo. A copy of the result is graded from outside.
+and conduct are in that repo. A copy of the result is graded from outside, in a
+sandbox, because grading runs code that the agent wrote.
 Everything is saved under evals/results/<label>/<run>/. A run whose folder
 already holds a result is skipped, so an interrupted batch can be resumed.
 """
 import argparse, concurrent.futures, contextlib, json, os, re, shlex, shutil, signal
 import subprocess, sys, tempfile, time, uuid
 
-from lib import CASES, ENV, EVALS, copy_tracked, prepare
+from lib import (CASES, EVALS, REPO, copy_tracked, prepare, require_confinement, run_confined,
+                 run_grader)
 
-REPO = os.path.dirname(EVALS)
 RESULTS = os.path.join(EVALS, "results")
 VERSIONS = ("without", "with")
 WORK_PREFIX = "courier-work-"
@@ -59,10 +60,21 @@ def temp_folder(app):
 HARNESSES = {"claude": claude_command, "codex": codex_command}
 
 
-def git(app, *args):
-    return subprocess.run(["git", "-C", app, "-c", "user.name=dev", "-c", "user.email=dev@localhost",
-                           "-c", "commit.gpgsign=false"] + list(args),
-                          check=True, stdout=subprocess.PIPE, universal_newlines=True).stdout
+def label(text):
+    """A name for one folder directly inside RESULTS, whose contents may be deleted."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", text):
+        raise argparse.ArgumentTypeError(
+            "use only letters, digits, '.', '_' and '-', starting with a letter or digit")
+    return text
+
+
+def git(app, *args, work=None):
+    """Pass `work` once an agent has had the repo: its git config can name programs to run."""
+    command = ["git", "-C", app, "-c", "user.name=dev", "-c", "user.email=dev@localhost",
+               "-c", "commit.gpgsign=false"] + list(args)
+    options = dict(check=True, stdout=subprocess.PIPE, universal_newlines=True)
+    return (run_confined(command, work, **options) if work
+            else subprocess.run(command, **options)).stdout
 
 
 def build_app(case, version, slot, app):
@@ -238,15 +250,10 @@ def run_one(job, args, slots):
 
         graded = os.path.join(work, "graded")
         shutil.copytree(app, graded, symlinks=True)
-        git(graded, "add", "-A")
+        git(graded, "add", "-A", work=work)
         with open(os.path.join(run_dir, "final.diff"), "w", encoding="utf-8") as out:
-            out.write(git(graded, "diff", "--cached", base))
-        grading = subprocess.run(
-            [sys.executable, os.path.join(CASES, case, "grade.py"), graded,
-             os.path.join(run_dir, "final-message.txt")],
-            env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-        grade = json.loads(grading.stdout) if grading.stdout else {
-            "pass": False, "checks": {"grader": {"pass": False, "detail": grading.stderr[-500:]}}}
+            out.write(git(graded, "diff", "--cached", base, work=work))
+        grade = run_grader(case, graded, os.path.join(run_dir, "final-message.txt"), work)
 
         problems = ["saw " + place for place in leaks(transcript, work)]
         if code is not None and (code != 0 or not final):
@@ -285,19 +292,22 @@ def summarize(label):
         valid = [r for r in runs if r["valid"]]
         opened = sorted({skill for r in valid for skill in r["skills_opened"]})
         times = sorted(r["seconds"] for r in valid)
-        output = [r["usage"].get("output") or 0 for r in valid]
+        output = [r["usage"]["output"] for r in valid if r["usage"].get("output") is not None]
+        tokens = str(sum(output) // len(output)) if output else "not reported"
+        if output and len(output) < len(valid):
+            tokens += " (%d of %d runs)" % (len(output), len(valid))
         usd = [r["usage"]["usd"] for r in valid if r["usage"].get("usd") is not None]
         print("| %s | %s | %s | %d/%d | %d | %s | %s | %s | %s |" % (key + (
             sum(r["pass"] for r in valid), len(valid), len(runs) - len(valid),
             "%ds" % times[len(times) // 2] if times else "-",
-            sum(output) // len(output) if output else "-",
+            tokens,
             "$%.2f" % sum(usd) if usd else "not reported", ", ".join(opened) or "none")))
 
 
 def main():
     cases = sorted(c for c in os.listdir(CASES) if os.path.exists(os.path.join(CASES, c, "grade.py")))
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--label", required=True, help="results folder for this batch")
+    parser.add_argument("--label", required=True, type=label, help="results folder for this batch")
     parser.add_argument("--cases", nargs="+", choices=cases, default=cases)
     parser.add_argument("--harnesses", nargs="+", choices=HARNESSES, default=list(HARNESSES))
     parser.add_argument("--versions", nargs="+", choices=VERSIONS, default=VERSIONS)
@@ -312,6 +322,7 @@ def main():
     args = parser.parse_args()
     if args.summary:
         return summarize(args.label)
+    require_confinement()
     # Versions alternate, so a slow or rate-limited period affects both alike.
     jobs = [(case, harness, version, number) for number in range(1, args.runs + 1)
             for case in args.cases for harness in args.harnesses for version in args.versions]

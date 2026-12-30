@@ -3,11 +3,11 @@
 
 For each case, the unmodified starting app must fail. Beside the grader, each
 good-* file must pass and each bad-* file must fail: a .patch is applied to the
-starting app, a .txt is the agent's final message.
+starting app, a .txt is the agent's final message. Graders run confined, as in run.py.
 """
-import concurrent.futures, json, os, subprocess, sys, tempfile
+import concurrent.futures, os, sys, tempfile
 
-from lib import CASES, ENV, apply_patch, prepare
+from lib import CASES, apply_patch, prepare, require_confinement, run_grader
 
 
 def outcome(case, variant):
@@ -17,20 +17,17 @@ def outcome(case, variant):
         path = os.path.join(CASES, case, variant or "")
         if variant and variant.endswith(".patch"):
             apply_patch(app, path)
-        command = [sys.executable, os.path.join(CASES, case, "grade.py"), app]
-        if variant and variant.endswith(".txt"):
-            command.append(path)
-        run = subprocess.run(command, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             universal_newlines=True)
-    if not run.stdout:
-        return None, run.stderr.strip().splitlines()[-1]
-    result = json.loads(run.stdout)
+        message = path if variant and variant.endswith(".txt") else None
+        result = run_grader(case, app, message, folder)
+    if "grader" in result["checks"]:
+        return None, result["checks"]["grader"]["detail"].strip().splitlines()[-1]
     return result["pass"], "; ".join(
         "%s: %s" % (name, check["detail"])
         for name, check in result["checks"].items() if not check["pass"])
 
 
 def main():
+    require_confinement()
     jobs = []
     for case in sorted(os.listdir(CASES)):
         if os.path.exists(os.path.join(CASES, case, "grade.py")):

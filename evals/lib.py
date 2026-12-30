@@ -1,12 +1,72 @@
 """Shared by the eval runner and the graders: prepare an app, run it, observe it."""
 import contextlib, importlib.util, json, os, shutil, signal, sqlite3, subprocess, sys
-import threading, time
+import tempfile, threading, time
 
 EVALS = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(EVALS)
 PILOT = os.path.join(EVALS, "pilot")
 CASES = os.path.join(EVALS, "cases")
 ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 SETTLE_SECONDS = 20
+GRADING_SECONDS = 300
+# For running code that an agent has changed: it can write only below WORK, read nothing
+# in the user's home but this repo and the interpreters, and reach only localhost.
+PROFILE = """
+(version 1)
+(deny default)
+(import "system.sb")
+(allow process-exec process-fork sysctl-read file-read-metadata)
+(allow signal (target same-sandbox))
+(allow file-read*)
+(deny file-read* (subpath (param "HOME")))
+(allow file-read* (subpath (param "REPO")) (subpath (param "PYTHON")) (literal (param "NODE")))
+(allow file-read* file-write* (subpath (param "WORK")))
+(allow file-write-data (literal "/dev/null"))
+(allow network-bind network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:*"))
+"""
+
+
+def run_confined(command, work, **options):
+    """subprocess.run under PROFILE, with none of the caller's environment but PATH."""
+    work = os.path.realpath(work)
+    home = os.path.join(work, "confined-home")
+    os.makedirs(home, exist_ok=True)
+    places = {"HOME": os.path.realpath(os.path.expanduser("~")), "REPO": os.path.realpath(REPO),
+              "PYTHON": os.path.realpath(sys.base_prefix), "WORK": work,
+              "NODE": os.path.realpath(shutil.which("node") or "/nonexistent")}
+    prefix = ["sandbox-exec", "-p", PROFILE]
+    for name, path in places.items():
+        prefix += ["-D", "%s=%s" % (name, path)]
+    env = {"PATH": os.environ["PATH"], "HOME": home, "TMPDIR": home, "LANG": "en_US.UTF-8",
+           "PYTHONDONTWRITEBYTECODE": "1"}
+    return subprocess.run(prefix + command, env=env, **options)
+
+
+def require_confinement():
+    """Exit now if run_confined cannot work here, rather than after paying for a run."""
+    try:
+        with tempfile.TemporaryDirectory() as work:
+            run_confined(["/usr/bin/true"], work, check=True, stderr=subprocess.PIPE,
+                         universal_newlines=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit("cannot confine the code under test: %s\nThis needs macOS and a shell that is "
+                 "not itself sandboxed." % (getattr(error, "stderr", None) or error))
+
+
+def run_grader(case, app, message, work):
+    """Grade `app`, which must be below `work`. Returns the grader's result."""
+    command = [sys.executable, os.path.join(CASES, case, "grade.py"), app]
+    try:
+        grading = run_confined(command + ([message] if message else []), work,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               universal_newlines=True, timeout=GRADING_SECONDS)
+        if grading.stdout:
+            return json.loads(grading.stdout)
+        fault = grading.stderr[-500:]
+    except subprocess.TimeoutExpired:
+        fault = "not finished after %d seconds" % GRADING_SECONDS
+    return {"pass": False, "checks": {"grader": {"pass": False, "detail": fault}}}
 
 
 def prepare(case, dest):
@@ -76,12 +136,17 @@ def serving(app, data, *options):
     process = subprocess.Popen(
         [sys.executable, "-m", "courier", "serve", "--port", "0", "--data", data] + list(options),
         cwd=app, env=ENV, stdout=subprocess.PIPE, universal_newlines=True, start_new_session=True)
+    # Ends the read below if the app neither prints its address nor exits.
+    watchdog = threading.Timer(SETTLE_SECONDS, os.killpg, (process.pid, signal.SIGKILL))
+    watchdog.start()
     try:
         line = process.stdout.readline()
+        watchdog.cancel()
         if "http://" not in line:
             raise RuntimeError("courier serve did not start: %r" % line)
         yield line[line.index("http://"):].strip()
     finally:
+        watchdog.cancel()
         # macOS answers EPERM instead of ESRCH for a group whose only process has exited.
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGKILL)
