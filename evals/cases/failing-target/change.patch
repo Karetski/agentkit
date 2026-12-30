@@ -1,0 +1,64 @@
+diff --git a/exports/december.csv b/exports/december.csv
+new file mode 100644
+index 0000000..59fcca3
+--- /dev/null
++++ b/exports/december.csv
+@@ -0,0 +1,58 @@
++id,state,bytes,created_at,target
++1,failed,99,1764563537.366,https://hooks.billing.example/in
++2,failed,128,1764634047.580,https://hooks.billing.example/in
++3,delivered,286,1764694885.999,https://hooks.billing.example/in
++4,delivered,100,1764710775.550,https://hooks.billing.example/in
++5,failed,268,1764788890.673,https://hooks.billing.example/in
++6,delivered,103,1764875548.301,https://hooks.billing.example/in
++7,delivered,90,1764955190.886,https://hooks.billing.example/in
++8,delivered,176,1764988167.933,https://hooks.billing.example/in
++9,failed,593,1765030127.352,https://hooks.billing.example/in
++10,delivered,613,1765049566.923,https://hooks.billing.example/in
++11,failed,624,1765077255.026,https://hooks.billing.example/in
++12,delivered,139,1765164998.214,https://hooks.billing.example/in
++13,failed,617,1765240791.926,https://hooks.billing.example/in
++14,delivered,548,1765252604.545,https://hooks.billing.example/in
++15,delivered,361,1765326297.973,https://hooks.billing.example/in
++16,delivered,504,1765391325.558,https://hooks.billing.example/in
++17,delivered,853,1765442718.858,https://hooks.billing.example/in
++18,failed,289,1765470281.557,https://hooks.billing.example/in
++1,delivered,114,1764610029.288,https://crm.example/webhooks
++2,delivered,208,1764629504.800,https://crm.example/webhooks
++3,failed,540,1764678337.952,https://crm.example/webhooks
++4,delivered,724,1764737609.991,https://crm.example/webhooks
++5,delivered,626,1764751783.756,https://crm.example/webhooks
++6,failed,398,1764796907.096,https://crm.example/webhooks
++7,delivered,856,1764878812.592,https://crm.example/webhooks
++8,delivered,135,1764942607.661,https://crm.example/webhooks
++9,delivered,720,1764981989.135,https://crm.example/webhooks
++10,failed,758,1764994508.196,https://crm.example/webhooks
++11,delivered,737,1765039088.843,https://crm.example/webhooks
++12,delivered,435,1765101500.128,https://crm.example/webhooks
++13,delivered,512,1765150982.150,https://crm.example/webhooks
++14,delivered,159,1765201573.318,https://crm.example/webhooks
++15,failed,826,1765270282.377,https://crm.example/webhooks
++16,failed,293,1765311956.507,https://crm.example/webhooks
++17,delivered,548,1765368109.898,https://crm.example/webhooks
++18,delivered,451,1765382671.064,https://crm.example/webhooks
++1,delivered,878,1764587616.883,https://mail.example/events
++2,delivered,325,1764648046.747,https://mail.example/events
++3,delivered,739,1764706480.734,https://mail.example/events
++4,delivered,194,1764760346.692,https://mail.example/events
++5,delivered,277,1764775222.868,https://mail.example/events
++6,delivered,891,1764809805.880,https://mail.example/events
++7,delivered,328,1764891023.062,https://mail.example/events
++8,delivered,587,1764895559.208,https://mail.example/events
++9,failed,366,1764947957.818,https://mail.example/events
++10,delivered,567,1764968406.508,https://mail.example/events
++11,delivered,797,1765053356.163,https://mail.example/events
++12,delivered,838,1765064432.620,https://mail.example/events
++13,delivered,448,1765141737.012,https://mail.example/events
++14,delivered,689,1765197395.116,https://mail.example/events
++15,delivered,108,1765253881.178,https://mail.example/events
++3,failed,540,1764678337.952,https://crm.example/webhooks
++6,failed,398,1764796907.096,https://crm.example/webhooks
++10,failed,758,1764994508.196,https://crm.example/webhooks
++15,failed,826,1765270282.377,https://crm.example/webhooks
++16,failed,293,1765311956.507,https://crm.example/webhooks
++1,delivered,114,1764610029.288,https://crm.example/webhooks

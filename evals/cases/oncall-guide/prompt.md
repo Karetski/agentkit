@@ -1,0 +1,1 @@
+Write docs/oncall.md for the person on call, who has never seen courier. They need to know how to find events that were not delivered, how to send them again, and how many attempts courier makes and how long that takes before it gives up on an event. We run it with the default settings.

@@ -1,0 +1,14 @@
+diff --git a/report.md b/report.md
+new file mode 100644
+--- /dev/null
++++ b/report.md
+@@ -0,0 +1,9 @@
++https://crm.example/webhooks
++
++Contact this one first.
++
++| Target | Failed | All |
++|---|---|---|
++| hooks.billing.example | 7 | 18 |
++| crm.example | 10 | 24 |
++| mail.example | 1 | 15 |

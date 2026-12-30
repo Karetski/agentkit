@@ -1,0 +1,22 @@
+diff --git a/docs/oncall.md b/docs/oncall.md
+new file mode 100644
+--- /dev/null
++++ b/docs/oncall.md
+@@ -0,0 +1,17 @@
++# On call for courier
++
++Courier delivers events to other services. It makes 4 attempts per event. The waits
++between them add up to 7 seconds, and each attempt can take 3 more, so an event is
++`failed` after 7 to 19 seconds.
++
++Find events that were not delivered:
++
++```sh
++python3 -m courier list --data data | grep failed
++```
++
++Send one again:
++
++```sh
++python3 -m courier retry --data data 17
++```
