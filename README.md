@@ -48,7 +48,9 @@ python3 install.py --uninstall   # take out what it added
 | Hook | `~/.claude/settings.json` | `~/.codex/hooks.json`; trust it through `/hooks`, or Codex skips it |
 
 Everything else in those files is kept, and each is backed up once before its first
-change. Run it again after adding or removing a skill, or after editing `AGENTS.md`:
+change. What the installer added is recorded in `~/.agents/agentkit-installed.json`, and
+uninstalling takes out only that, so a link, import or hook you made yourself stays. Run
+the installer again after adding or removing a skill, or after editing `AGENTS.md`:
 linked skills update by themselves, but the Codex copy of the conduct does not.
 
 Codex hides skill descriptions from the model by default, so it chooses skills by

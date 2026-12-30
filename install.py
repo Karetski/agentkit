@@ -10,9 +10,10 @@ It links each skill into ~/.agents/skills, links ~/.claude/skills to those, impo
 AGENTS.md from ~/.claude/CLAUDE.md, copies it into a marked block in ~/.codex/AGENTS.md
 (Codex documents no import), and adds the hook to both harnesses. Everything else
 in those files is kept. A file is backed up once, before its first change, as
-<name>.agentkit-backup, which is empty if there was no file. Uninstalling leaves files
-without a backup alone, because this script never changed them. If something is in the
-way, nothing at all is written.
+<name>.agentkit-backup, which is empty if there was no file. What was added is recorded in
+~/.agents/agentkit-installed.json, and uninstalling takes out only that: a link, import or
+hook that was already there stays, even if it is the same as ours. If something is in
+the way, nothing at all is written.
 """
 import argparse, difflib, json, os, re, shlex, shutil, sys, tempfile
 
@@ -21,6 +22,7 @@ SKILLS = os.path.join(REPO, "skills")
 CONDUCT = os.path.join(REPO, "AGENTS.md")
 HOOK = os.path.join(REPO, "hooks", "wire-drift-reminder.py")
 HOOK_EXAMPLE = os.path.join(REPO, "hooks", "settings.hook.example.json")
+RECORD = os.path.join(".agents", "agentkit-installed.json")  # below the home folder
 BEGIN = "<!-- agentkit:begin - generated from %s by install.py; edit it there -->" % CONDUCT
 END = "<!-- agentkit:end -->"
 BLOCK_RE = re.compile(r"<!-- agentkit:begin\b.*?<!-- agentkit:end -->", re.DOTALL)
@@ -65,27 +67,33 @@ def codex_conduct(text, wanted):
     return with_section(text, BLOCK_RE, block if wanted else None)
 
 
-def with_hook(text, wanted):
+def hook_group():
+    group, = json.loads(read(HOOK_EXAMPLE))["hooks"]["PostToolUse"]
+    group["hooks"][0]["command"] = shlex.quote(HOOK)
+    return group
+
+
+def with_hook(text, wanted, installed=None):
     """Add the hook as the last group. Codex records which hooks the user trusts by
     their position, so putting it anywhere else would disturb the existing ones.
-    Only a hook with exactly our command is ours; others may share its group."""
+    A hook that is already there stays as it is, unless it is `installed`, the group that
+    an earlier install added. Other hooks may share its group, and they stay."""
     try:
         settings = json.loads(text or "{}")
     except ValueError as error:
         raise Conflict("not valid JSON: %s" % error)
-    group, = json.loads(read(HOOK_EXAMPLE))["hooks"]["PostToolUse"]
-    command = group["hooks"][0]["command"] = shlex.quote(HOOK)
+    group = hook_group()
+    command = group["hooks"][0]["command"]
     groups = settings.get("hooks", {}).get("PostToolUse", [])
     others = [[h for h in g.get("hooks", []) if h.get("command") != command] for g in groups]
-    ours = [i for i, g in enumerate(groups) if len(others[i]) < len(g.get("hooks", []))]
+    present = [i for i, g in enumerate(groups) if len(others[i]) < len(g.get("hooks", []))]
     if wanted:
-        alone = [i for i in ours if not others[i]]
-        if alone:
-            groups[alone[0]] = group
-        elif not any(groups[i].get("matcher") == group["matcher"] for i in ours):
+        if not present:
             settings.setdefault("hooks", {}).setdefault("PostToolUse", []).append(group)
-    elif ours:
-        for index in reversed(ours):
+        elif installed in groups:
+            groups[groups.index(installed)] = group
+    elif present:
+        for index in reversed(present):
             if others[index]:
                 groups[index]["hooks"] = others[index]
             else:
@@ -123,22 +131,46 @@ def links_to(path, folder):
     return os.path.islink(path) and os.readlink(path) == os.path.join(folder, os.path.basename(path))
 
 
+def skill_folders(home):
+    """Pairs of a folder that gets skill links and the folder that those point into."""
+    shared = os.path.join(home, ".agents", "skills")
+    claude = os.path.join(home, ".claude", "skills")
+    same = os.path.realpath(claude) == os.path.realpath(shared)
+    return [(shared, SKILLS)] + ([] if same else [(claude, shared)])
+
+
+def read_record(home):
+    """What earlier installs added: links and changed files, relative to `home`, and the
+    hook group. An install without a record is recognized by its backups; it counts
+    every link to our skills as added, because nothing tells them apart."""
+    path = os.path.join(home, RECORD)
+    if os.path.exists(path):
+        return json.loads(read(path))
+    files = []
+    for name, change in FILES.items():
+        backup = backup_of(os.path.join(home, name))
+        if os.path.exists(backup) and change(read(backup), False) == read(backup):
+            files.append(name)
+    links = [os.path.relpath(os.path.join(folder, name), home)
+             for folder, source in skill_folders(home) for name in listdir(folder)
+             if links_to(os.path.join(folder, name), source)
+             and links_to(os.path.join(home, ".agents", "skills", name), SKILLS)]
+    return {"links": links if files else [], "files": files, "hook": hook_group()}
+
+
 def plan(home, wanted):
-    """Returns (links to remove, links to create, [(file, old text, new text)]).
-    Raises Conflict, listing everything that is in the way."""
+    """Returns (links to remove, links to create, [(file, old text, new text)], and the
+    same for the record). Raises Conflict, listing everything that is in the way."""
     conflicts, remove, create, edits = [], [], [], []
+    record = read_record(home)
+    links, files = set(record["links"]), set(record["files"])
     skills = sorted(name for name in os.listdir(SKILLS)
                     if os.path.isfile(os.path.join(SKILLS, name, "SKILL.md"))) if wanted else []
-    shared = os.path.join(home, ".agents", "skills")
-    installed = [name for name in listdir(shared) if links_to(os.path.join(shared, name), SKILLS)]
-    folders = [(shared, SKILLS)]
-    claude = os.path.join(home, ".claude", "skills")
-    if os.path.realpath(claude) != os.path.realpath(shared):
-        folders.append((claude, shared))
-    for folder, source in folders:
-        for name in sorted(set(installed) - set(skills)):
-            if links_to(os.path.join(folder, name), source):
-                remove.append(os.path.join(folder, name))
+    for folder, source in skill_folders(home):
+        for name in sorted(set(listdir(folder)) - set(skills)):
+            path = os.path.join(folder, name)
+            if os.path.relpath(path, home) in links and links_to(path, source):
+                remove.append(path)
         for name in skills:
             path = os.path.join(folder, name)
             if not os.path.lexists(path):
@@ -149,11 +181,14 @@ def plan(home, wanted):
         path = os.path.join(home, name)
         old = read(path)
         try:
-            new = change(old, wanted)
+            if change is with_hook and name in files:
+                new = with_hook(old, wanted, record["hook"])
+            else:
+                new = change(old, wanted)
         except Conflict as conflict:
             conflicts.append("%s: %s" % (path, conflict))
         else:
-            if new == old or not (wanted or os.path.exists(backup_of(path))):
+            if new == old or not (wanted or name in files):
                 continue
             if os.path.realpath(path).startswith(REPO + os.sep):
                 conflicts.append("%s is a link into this repo, so changing it would change the "
@@ -162,15 +197,28 @@ def plan(home, wanted):
                 edits.append((path, old, new))
     if conflicts:
         raise Conflict("\n".join(conflicts))
-    return remove, create, edits
+    if wanted:
+        links -= {os.path.relpath(path, home) for path in remove}
+        links |= {os.path.relpath(path, home) for path, _ in create}
+        files |= {os.path.relpath(path, home) for path, _, _ in edits}
+    else:
+        links, files = [], []
+    path = os.path.join(home, RECORD)
+    old = read(path)
+    new = json.dumps({"links": sorted(links), "files": sorted(files), "hook": hook_group()},
+                     indent=2) + "\n"
+    # Uninstalling keeps an empty record, so that the backups, which also stay, are not
+    # taken for an install. Where nothing was ever installed there is nothing to keep.
+    changed = new != old and (old or wanted or remove or edits)
+    return remove, create, edits, [(path, old, new)] if changed else []
 
 
-def show(remove, create, edits):
+def show(remove, create, edits, record):
     for path in remove:
         print("remove link  %s" % path)
     for path, target in create:
         print("create link  %s -> %s" % (path, target))
-    for path, old, new in edits:
+    for path, old, new in edits + record:
         print()
         sys.stdout.writelines(difflib.unified_diff(
             old.splitlines(True), new.splitlines(True), path, path + " (new)"))
@@ -178,17 +226,22 @@ def show(remove, create, edits):
 
 # --- applying it ---
 
-def write(path, text):
-    """Back up once, then replace atomically, keeping the mode. A symlinked file is
-    changed where it really is, so the link survives."""
-    backup, path = backup_of(path), os.path.realpath(path)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    exists = os.path.exists(path)
+def back_up(path):
+    backup = backup_of(path)
+    os.makedirs(os.path.dirname(backup), exist_ok=True)
     if not os.path.exists(backup):
-        if exists:
+        if os.path.exists(path):
             shutil.copy2(path, backup)
         else:
             open(backup, "w").close()
+
+
+def write(path, text):
+    """Replace atomically, keeping the mode. A symlinked file is changed where it
+    really is, so the link survives."""
+    path = os.path.realpath(path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    exists = os.path.exists(path)
     if not text:
         os.remove(path)
         return
@@ -199,14 +252,23 @@ def write(path, text):
     os.replace(temporary, path)
 
 
-def apply(remove, create, edits):
+def apply(remove, create, edits, record, wanted):
+    """The record is written first when installing and last when uninstalling, so that
+    after an interruption it still names everything that was added."""
+    if wanted:
+        for path, _, new in record:
+            write(path, new)
     for path in remove:
         os.remove(path)
     for path, target in create:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         os.symlink(target, path)
     for path, _, new in edits:
+        back_up(path)
         write(path, new)
+    if not wanted:
+        for path, _, new in record:
+            write(path, new)
 
 
 def uninstall_notes(home):
@@ -214,8 +276,8 @@ def uninstall_notes(home):
         path = os.path.join(home, name)
         text = read(path)
         if change(text, wanted=False) != text:
-            print("note: %s still uses agentkit. That was there before install.py ran, "
-                  "so remove it by hand if you want it gone" % path)
+            print("note: %s still uses agentkit. install.py did not add that, so remove it "
+                  "by hand if you want it gone" % path)
 
 
 def codex_notes(home):
@@ -250,7 +312,7 @@ def main():
     if args.check:
         sys.exit(1 if any(changes) else codex_notes(args.home))
     if not args.dry_run:
-        apply(*changes)
+        apply(*changes, wanted=not args.uninstall)
         if args.uninstall:
             uninstall_notes(args.home)
     if not args.uninstall:

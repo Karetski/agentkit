@@ -5,6 +5,8 @@ REPO = os.path.dirname(os.path.realpath(__file__))
 SKILLS = sorted(os.listdir(os.path.join(REPO, "skills")))
 CLAUDE_MD, CODEX_MD = ".claude/CLAUDE.md", ".codex/AGENTS.md"
 CLAUDE_HOOKS, CODEX_HOOKS = ".claude/settings.json", ".codex/hooks.json"
+RECORD = ".agents/agentkit-installed.json"
+HOOK = os.path.join(REPO, "hooks", "wire-drift-reminder.py")
 GUARD = {"matcher": "^apply_patch$", "hooks": [{"type": "command", "command": "guard.sh"}]}
 EXISTING = {
     CLAUDE_MD: "Be concise.\n",
@@ -51,6 +53,21 @@ class InstallTest(unittest.TestCase):
                 found[os.path.relpath(path, self.home)] = (
                     os.readlink(path) if os.path.islink(path) else self.read(path))
         return found
+
+    def left_behind(self):
+        """The snapshot without the files that uninstalling keeps on purpose."""
+        return {name: text for name, text in self.snapshot().items()
+                if name != RECORD and not name.endswith(".agentkit-backup")}
+
+    def repo_copy(self):
+        """A copy of the repo to install from, for tests that change it or could damage it."""
+        copy = self.path("agentkit")
+        os.makedirs(copy)
+        for name in ("install.py", "AGENTS.md"):
+            shutil.copy(os.path.join(REPO, name), copy)
+        for name in ("hooks", "skills"):
+            shutil.copytree(os.path.join(REPO, name), os.path.join(copy, name))
+        return copy
 
     def test_install_into_an_empty_home(self):
         self.install("--check", code=1)
@@ -101,14 +118,12 @@ class InstallTest(unittest.TestCase):
         before = self.snapshot()
         self.install()
         self.install("--uninstall")
-        after = {name: text for name, text in self.snapshot().items()
-                 if not name.endswith(".agentkit-backup")}
-        self.assertEqual(after, before)
+        self.assertEqual(self.left_behind(), before)
 
     def test_uninstall_removes_files_it_created(self):
         self.install()
         self.install("--uninstall")
-        self.assertEqual([n for n in self.snapshot() if not n.endswith(".agentkit-backup")], [])
+        self.assertEqual(self.left_behind(), {})
 
     def test_backup_keeps_the_original_across_reinstalls(self):
         self.given_existing_files()
@@ -127,13 +142,14 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.read(CODEX_MD), fresh + "\nAdded later.\n")
 
     def test_link_to_a_skill_that_no_longer_exists_is_removed(self):
-        self.install()
-        os.symlink(os.path.join(REPO, "skills", "retired"), self.path(".agents/skills/retired"))
-        os.symlink(self.path(".agents/skills/retired"), self.path(".claude/skills/retired"))
-        self.install("--check", code=1)
-        self.install()
+        copy = self.repo_copy()
+        script = os.path.join(copy, "install.py")
+        self.install(script=script)
+        shutil.rmtree(os.path.join(copy, "skills", SKILLS[0]))
+        self.install("--check", code=1, script=script)
+        self.install(script=script)
         for folder in (".claude/skills", ".agents/skills"):
-            self.assertEqual(sorted(os.listdir(self.path(folder))), SKILLS)
+            self.assertEqual(sorted(os.listdir(self.path(folder))), SKILLS[1:])
 
     def test_anything_in_the_way_stops_the_whole_install(self):
         obstacles = {
@@ -173,14 +189,82 @@ class InstallTest(unittest.TestCase):
         self.install("--uninstall")
         self.assertEqual(self.read(CLAUDE_HOOKS), before)
 
+    def test_link_the_user_already_had_is_kept(self):
+        for folder in (".agents/skills", ".claude/skills"):
+            os.makedirs(self.path(folder))
+        os.symlink(os.path.join(REPO, "skills", SKILLS[0]), self.path(".agents/skills/" + SKILLS[0]))
+        os.symlink(self.path(".agents/skills/" + SKILLS[1]), self.path(".claude/skills/" + SKILLS[1]))
+        before = self.snapshot()
+        self.install()
+        self.install("--check")
+        self.install("--uninstall")
+        self.assertEqual(self.left_behind(), before)
+
+    def test_link_made_after_an_uninstall_is_the_users(self):
+        self.install()
+        self.install("--uninstall")
+        os.symlink(os.path.join(REPO, "skills", SKILLS[0]), self.path(".agents/skills/" + SKILLS[0]))
+        before = self.left_behind()
+        self.install()
+        self.install("--uninstall")
+        self.assertEqual(self.left_behind(), before)
+
+    def test_same_hook_the_user_already_had_is_kept(self):
+        mine = {"matcher": "Write", "hooks": [{"type": "command", "command": HOOK, "timeout": 5}]}
+        self.write(CLAUDE_HOOKS, json.dumps({"hooks": {"PostToolUse": [mine]}}))
+        before = self.read(CLAUDE_HOOKS)
+        self.install()
+        self.assertEqual(self.read(CLAUDE_HOOKS), before)
+        self.install("--check")
+        self.assertIn("still uses agentkit", self.install("--uninstall"))
+        self.assertEqual(self.read(CLAUDE_HOOKS), before)
+
+    def test_changes_to_our_hook_last_until_uninstall(self):
+        self.install()
+        settings = json.loads(self.read(CLAUDE_HOOKS))
+        settings["hooks"]["PostToolUse"][0]["hooks"][0]["timeout"] = 5
+        self.write(CLAUDE_HOOKS, json.dumps(settings))
+        before = self.read(CLAUDE_HOOKS)
+        self.install()
+        self.assertEqual(self.read(CLAUDE_HOOKS), before)
+        self.install("--uninstall")
+        self.assertEqual(self.left_behind(), {})
+
+    def test_outdated_hook_is_refreshed_in_place(self):
+        copy = self.repo_copy()
+        script, example = (os.path.join(copy, name) for name in (
+            "install.py", "hooks/settings.hook.example.json"))
+        self.given_existing_files()
+        self.install(script=script)
+        settings = json.loads(self.read(CLAUDE_HOOKS))
+        settings["hooks"]["PostToolUse"].append(GUARD)
+        self.write(CLAUDE_HOOKS, json.dumps(settings))
+        with open(example, encoding="utf-8") as text:
+            changed = text.read().replace("Write|Edit", "Create|Write|Edit")
+        with open(example, "w", encoding="utf-8") as out:
+            out.write(changed)
+        self.install("--check", code=1, script=script)
+        self.install(script=script)
+        groups = json.loads(self.read(CLAUDE_HOOKS))["hooks"]["PostToolUse"]
+        self.assertEqual([g["matcher"].split("|")[0] for g in groups],
+                         ["^apply_patch$", "Create", "^apply_patch$"])
+
+    def test_install_without_a_record_is_recognized_by_its_backups(self):
+        self.given_existing_files()
+        before = self.snapshot()
+        self.install()
+        os.remove(self.path(RECORD))
+        self.install("--check", code=1)
+        for options in (("--uninstall",), ()):
+            with self.subTest(options):
+                self.install(*options)
+                self.install("--uninstall")
+                self.assertEqual(self.left_behind(), before)
+                self.install()
+                os.remove(self.path(RECORD))
+
     def test_config_linked_to_a_file_in_a_repo_is_refused(self):
-        """Runs a copy of the repo, because a faulty installer would change its own files."""
-        copy = self.path("agentkit")
-        for name in ("install.py", "AGENTS.md"):
-            os.makedirs(copy, exist_ok=True)
-            shutil.copy(os.path.join(REPO, name), copy)
-        for name in ("hooks", "skills"):
-            shutil.copytree(os.path.join(REPO, name), os.path.join(copy, name))
+        copy = self.repo_copy()
         for name in (CLAUDE_MD, CODEX_MD):
             with self.subTest(name):
                 os.makedirs(os.path.dirname(self.path(name)), exist_ok=True)
@@ -209,8 +293,7 @@ class InstallTest(unittest.TestCase):
         self.install("--check")
         self.assertTrue(os.path.exists(self.path(".claude/skills/" + SKILLS[0] + "/SKILL.md")))
         self.install("--uninstall")
-        self.assertEqual({name: text for name, text in self.snapshot().items()
-                          if not name.endswith(".agentkit-backup")}, before)
+        self.assertEqual(self.left_behind(), before)
 
     def test_uninstall_keeps_an_import_the_user_already_had(self):
         for text in ("Mine.\n@%s/AGENTS.md\n" % REPO, "@%s/AGENTS.md\n" % REPO):
@@ -234,6 +317,7 @@ class InstallTest(unittest.TestCase):
             for text, left in ((installed.rstrip("\n"), EXISTING[name]),
                                ("above\n%s\nbelow\n" % ours, "above\nbelow\n")):
                 with self.subTest(name, left=left):
+                    self.install()
                     self.write(name, text)
                     self.install("--uninstall")
                     self.assertEqual(self.read(name), left)
