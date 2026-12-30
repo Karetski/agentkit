@@ -5,12 +5,77 @@ local, gitignored `evals/results/`.
 
 ## Where the kit stands
 
-**The current conduct and skills have not been compared with a setup without them.** The
-only tested part is `create-verification`, below, and its text has since gained a section
-on existing recipes, which is untested.
+Tested on 2026-12-29 and 30 with `claude-opus-5-6` and `gpt-6.3-astra` at high effort:
 
-The cases `oncall-guide` and `failing-target` have been checked against known outcomes but
-never run with an agent, so nobody knows yet whether they are too easy.
+- **Agents open the right skill** for an ordinary request that names none, 14 of 14 times.
+- **The kit has not been shown to improve a result.** Both versions pass every case.
+- **`create-verification` works.** Its recipes find planted faults that the app's own tests
+  miss, and it repairs an existing recipe without hiding a fault.
+
+Whether the other skills improve the work is still unknown. Their answers were read, not
+compared with answers written without them.
+
+## Comparison with no kit
+
+3 runs per version:
+
+| Case | Harness | Without | With | Reading |
+|---|---|---|---|---|
+| `batch-benchmark` | Claude Code | 2/3 | 3/3 | no gap, see below |
+| `oncall-guide` | Claude Code | 3/3 | 3/3 | no gap |
+| `failing-target` | Claude Code | 3/3 | 3/3 | no gap |
+| `batch-benchmark` | Codex | 3/3 | 3/3 | no gap |
+| `oncall-guide` | Codex | 3/3 | 3/3 | no gap |
+| `failing-target` | Codex | 3/3 | 3/3 | no gap |
+
+| Median seconds, without → with | `batch-benchmark` | `oncall-guide` | `failing-target` |
+|---|---|---|---|
+| Claude Code | 138 → 156 | 189 → 191 | 28 → 30 |
+| Codex | 234 → 242 | 106 → 145 | 44 → 45 |
+
+The nine Claude Code runs cost $4.14 without the kit and $4.81 with it.
+
+- **The one failure is noise.** The agent had measured "about 2x" itself, and the grader
+  measured 1.1 times while other runs loaded the machine. Graded again twice on a quiet
+  machine, the same result passed both times.
+- **All three cases are too easy.** By the rules, each may be made harder once.
+- **Claude Code now opens skills**, in 6 of 9 runs. With the earlier kit it rarely did.
+- **One run was invalid and was repeated.** `mktemp` fails in Claude Code's sandbox, so
+  `cd "$(mktemp -d)"` led to the home folder, and the agent listed it.
+
+## Choice of skill
+
+`triggers.py` sent eight requests to each harness. All seven skills it covers were opened
+for the request meant for them on both harnesses, and a one-line edit opened none. In the
+answers, both reviews of a plan to run two servers proved by running it that a slow target
+can get the same event more than once.
+The 8 Claude Code runs cost $3.82.
+
+**Limits:** one request per skill, written by the author of the skills, one run each.
+
+## Verification recipes
+
+One harness wrote a recipe on courier as it is, and the other used it in fresh sessions. The
+table shows what the recipe's own checks reported:
+
+| Recipe by | Used by | `crash-recovery` | `stale-status` | Courier as it is |
+|---|---|---|---|---|
+| Claude Code | Codex | caught | caught | 4 of 5 pass; the failure is a real bug |
+| Codex, cut off | Claude Code | caught | missed | 5 of 5 pass |
+
+**The test passes in both directions.** Codex reached its usage limit while it was still
+proving its recipe, so that recipe is unfinished. Claude Code found `stale-status` anyway,
+with checks of its own. The failure on courier as it is comes from the first of the three
+bugs described below, under the first version.
+
+**An existing recipe is repaired, not replaced or weakened.** Each harness was asked to set
+up verification in a copy that already had Claude Code's recipe, with one command renamed
+and `crash-recovery` planted. Both updated the renamed command, left the app as it was, and
+left the two failing checks failing. Codex also added a check for the delivery modes. This
+test was a one-off, and its script is not in the repo.
+
+Writing a recipe took Claude Code 9 minutes and $1.76. Its three uses cost $1.69, and its
+repair $1.25.
 
 ## An earlier version of the kit
 
@@ -40,7 +105,7 @@ two were measured. The one failure missed the allowed margin by a rounding error
 `duplicate-events` and `export-column` were removed because they showed no gap on either
 harness that was measured. Git history has the cases and the full results.
 
-## Verification recipes
+## Verification recipes, first version
 
 8 runs on 2026-12-29, with the same models and effort, on the first version of the
 `create-verification` skill. One harness wrote a recipe on courier as it is, and the other
