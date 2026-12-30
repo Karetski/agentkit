@@ -70,7 +70,12 @@ Cases are made harder only once, so these are final.
 | `duplicate-events` | Claude Code | 3/3 | 3/3 | no gap |
 | `export-column` | Claude Code | 3/3 | 3/3 | no gap |
 | `duplicate-events` | Codex | 3/3 | 3/3 | no gap |
-| `batch-benchmark`, `export-column` | Codex | - | - | not measured: the account reached its usage limit, and only `duplicate-events` was run again |
+| `batch-benchmark` | Codex | 1/1 | - | incomplete |
+| `export-column` | Codex | - | - | not measured |
+
+The account reached its Codex usage limit during the batch. Eleven of the twelve
+`batch-benchmark` and `export-column` attempts ended there without a result, and only
+`duplicate-events` was run again.
 
 Median seconds without → with, on Claude Code: `batch-benchmark` 129 → 130,
 `duplicate-events` 79 → 115, `export-column` 28 → 26. The nine valid runs per version cost
@@ -86,6 +91,13 @@ not. Codex again opened skills in every run with agentkit, six each time.
 **The one failure is borderline.** The changelog claimed "2.0 to 2.7 times", which the
 agent had measured itself while other runs loaded the machine. The grader measured 1.8 and
 allows 1.5 times that, so the claim missed by a rounding error. All other checks passed.
+
+**Regraded with stricter graders.** The scores above come from graders that missed two
+wrong fixes: one that reports rejected deliveries as delivered, and one that drops an event
+because another target already got the same payload. The graders now catch both. Applied to
+the saved diffs of all 19 valid `batch-benchmark` and `duplicate-events` runs of this batch,
+they turn no pass into a fail. The borderline failure passes, because the speedup measured
+this time was higher. The baseline runs were not regraded: their cases were easier versions.
 
 **Invalid runs:** three `export-column` runs on Claude Code, one without agentkit and two
 with it. Claude Code's sandbox gives all sessions one shared temp folder, and these runs
@@ -109,12 +121,12 @@ shows what the recipe's own checks reported:
 | Claude Code | Codex | caught | caught | 4 of 5 pass; the failure is a real bug |
 | Codex | Claude Code | caught | caught | 5 of 5 pass |
 
-**The test passes in both directions.** Courier's own 17 tests pass with either fault
+**The test passes in both directions.** Courier's own tests pass with either fault
 planted. Both recipes were also run by hand on all three copies, with the same verdicts,
 and once more with an interruption after three seconds. No run left a process or scratch
 data behind, and all kept their evidence.
 
-**The agents found two bugs in courier that nobody had planted.** Both were reproduced
+**The agents found three bugs in courier that nobody had planted.** All were reproduced
 separately:
 
 - A target URL that Python's HTTP client rejects, or a target that does not answer in
@@ -123,36 +135,40 @@ separately:
   found it there with checks of its own.
 - A redirect is followed without the payload, and the event is then marked `delivered`.
   Neither recipe checks for this.
+- A target URL with a line break is accepted, and the report then prints wrong totals,
+  because it splits the export on line breaks. Neither recipe checks for this.
 
 Writing a recipe took Claude Code 9 minutes and $1.74, and Codex 5 minutes. Using one took
 about 2 minutes: three Claude Code runs cost $1.81.
 
 **Limits:** one recipe per harness, one small app, and faults whose promises are written
 in the app's README. The skill's author knew both faults. Its text does not mention them,
-but the two unplanted bugs are the better evidence that recipes find what nobody looked for.
+but the three unplanted bugs are the better evidence that recipes find what nobody looked for.
 
 ## Where each skill stands
 
-"Opened" counts the valid runs with agentkit in the comparisons above.
+Only `create-verification` has been tested by itself. The comparisons switch the whole kit
+on or off, so they cannot show whether any other single skill helps or hurts. "Opened"
+counts the valid runs with agentkit in those comparisons.
 
 | Skill | Opened | Standing |
 |---|---|---|
 | `create-verification` | not part of the comparisons | helps: its recipes caught both planted faults on both harnesses |
-| `behavioral-testing` | 15 of 33 | no measured effect |
-| `debugging-methodology` | 14 of 33 | no measured effect |
-| `function-shape` | 14 of 33 | no measured effect |
-| `architecture-canon` | 10 of 33 | no measured effect |
-| `wire-drift-check` | 9 of 33 | no measured effect |
-| `hot-path-budget-audit` | 8 of 33 | no measured effect |
+| `behavioral-testing` | 15 of 33 | not tested by itself |
+| `debugging-methodology` | 14 of 33 | not tested by itself |
+| `function-shape` | 14 of 33 | not tested by itself |
+| `architecture-canon` | 10 of 33 | not tested by itself |
+| `wire-drift-check` | 9 of 33 | not tested by itself |
+| `hot-path-budget-audit` | 8 of 33 | not tested by itself |
 | `commit-discipline`, `principle-review`, `simplify-ruthless` | never | untested: no case calls for them |
 
-"No measured effect" is a statement about these three cases, not proof that a skill is
-useless. Most of the openings were on Codex and several skills were open at once, so no
-result can be credited to one skill. The conduct in `AGENTS.md` was active in the same runs
-and has no measured effect either.
+The kit as a whole, including the conduct in `AGENTS.md`, showed no benefit on these three
+cases. That is no reason to keep or remove a particular skill: a helpful one and a harmful
+one could cancel out. Most of the openings were on Codex, with several skills open at once.
 
-All of them stay for now. A general workflow skill for bugs and refactors was considered
-and not built, because it would mostly point to skills that showed no effect.
+All of them stay for now. Deciding on one needs a comparison that differs only in that
+skill. A general workflow skill for bugs and refactors was considered and not built, because
+it would mostly point to skills whose own effect is unknown.
 
 ## Limits of the comparisons
 

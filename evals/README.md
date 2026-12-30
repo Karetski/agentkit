@@ -63,7 +63,7 @@ way. If `crash-recovery` is missed, change the skill, never the recipe, and then
 fault that the change was not written for. `processes_left` misses processes in the
 agent's own process group, so run the saved recipe by hand to check its cleanup.
 
-Courier has two real bugs that were not planted; [RESULTS.md](RESULTS.md) describes them.
+Courier has three real bugs that were not planted; [RESULTS.md](RESULTS.md) describes them.
 They stay, so that new results can be compared with the old ones. A recipe that reports
 one of them on the clean copy is right, not a false failure.
 
@@ -78,6 +78,8 @@ copy that uses a recipe.
   another run, or had the wrong set of skills. A run that hits the time limit is graded as
   it stands.
 - Each comparison is one case on one harness, with 3 runs per version.
+- The versions differ in the whole kit: every skill and the conduct at once. A result is
+  about the kit, and cannot show that a single skill helps or hurts.
 - A difference of at least 2 passes is a **possible signal**. It counts as a signal only
   if a second batch of 3 runs per version shows it again in the same direction. With no
   real effect, a single batch still shows such a difference about one time in five.
