@@ -1,6 +1,6 @@
 ---
 name: create-verification
-description: Generate a project's own `verify` skill — a tested recipe that launches the real app from an empty state, drives its key features the way a user does, captures evidence, and cleans up after itself. Use when a project has no scripted way to prove that the running app works, when asked to "set up verification", "write a verify skill" or "make this app testable end to end", or when changes keep passing the tests and still breaking the app. Works for services, command-line tools, web and desktop apps, and libraries. It writes the recipe and runs it once to prove it; it does not fix the app or replace its test suite.
+description: Generate a project's own `verify` skill — a tested recipe that launches the real app from an empty state, drives its key features the way a user does, captures evidence, and cleans up after itself. Use when a project has no scripted way to prove that the running app works, when asked to "set up verification", "write a verify skill" or "make this app testable end to end", when changes keep passing the tests and still breaking the app, or when an existing recipe no longer matches the app. Works for services, command-line tools, web and desktop apps, and libraries. It writes the recipe and runs it once to prove it; it does not fix the app or replace its test suite.
 ---
 
 # create-verification
@@ -15,10 +15,18 @@ it stays valid when the internals change. Repeatable steps are **scripts**,
 not prose, so every run does the same thing. And **a recipe that was never
 run is a draft**, so this skill ends by running its own output.
 
-## Before writing anything
+## If a recipe already exists
 
-If `.agents/skills/verify` or `.claude/skills/verify` already exists, stop and
-ask the user whether to replace it, extend it, or leave it. Do not overwrite it.
+If `.agents/skills/verify` or `.claude/skills/verify` exists, do not replace it.
+Run it, compare its features with what the app promises today, and sort every
+mismatch:
+
+- the recipe describes the app wrongly, or cannot drive a feature that works:
+  fix the recipe;
+- the app no longer keeps a promise: report it, and leave the check failing;
+- an important promise has no check: add one, following the steps below.
+
+Run the whole recipe again after any change to it.
 
 ## 1. Study the project
 
@@ -139,9 +147,3 @@ Report in a few lines:
   machine is set up.
 
 Do not commit the recipe unless asked. Tell the user which files are new.
-
-## See also
-
-Stands alone — the skills below are optional companions, not dependencies:
-`behavioral-testing` (checks that belong in the test suite) and
-`debugging-methodology` (what to do when a check finds a real fault).

@@ -27,7 +27,7 @@ class WireDriftReminder(unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         output = json.loads(result.stdout)["hookSpecificOutput"]
         self.assertEqual(output["hookEventName"], "PostToolUse")
-        self.assertIn("wire-drift-check", output["additionalContext"])
+        self.assertIn("challenge-work", output["additionalContext"])
         return output["additionalContext"]
 
     def assert_silent(self, event):

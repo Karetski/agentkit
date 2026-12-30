@@ -2,7 +2,7 @@
 """Post-edit hook: nudge the model when a contract or schema source changes.
 
 Reads the tool-call JSON on stdin. If an edited file looks like a wire-format
-source, prints context asking the model to run the wire-drift-check skill.
+source, prints context asking the model to check that every copy still agrees.
 Contract drift is a silent failure that is easy to forget to check by hand.
 
 It only nudges: any other file, and any input it cannot parse, produces no
@@ -48,9 +48,9 @@ def main():
         "hookEventName": "PostToolUse",
         "additionalContext": (
             f"wire-drift: a contract/schema source was edited ({', '.join(contracts)}). "
-            "Use the wire-drift-check skill to confirm that generated mirrors, golden "
-            "fixtures, and both sides of the boundary moved together, and prefer a CI "
-            "check for the deterministic parts."),
+            "Before finishing, confirm that generated copies, fixtures and both sides of the "
+            "boundary moved together; the challenge-work skill's contracts reference lists "
+            "the checks."),
     }}))
 
 
