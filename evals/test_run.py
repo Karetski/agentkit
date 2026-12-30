@@ -138,7 +138,8 @@ class LabelTest(unittest.TestCase):
     def test_label_must_name_a_folder_inside_results(self):
         self.assertEqual(run.label("repeat-1.b"), "repeat-1.b")
         for text in ("", ".", "..", "../x", "/tmp/x", "a/b", "a/../../x", "x\n"):
-            for script, rest in (("run.py", []), ("acceptance.py", ["generate", "--harness", "claude"])):
+            for script, rest in (("run.py", []), ("triggers.py", []),
+                                 ("acceptance.py", ["generate", "--harness", "claude"])):
                 with self.subTest(text, script=script):
                     result = subprocess.run(
                         [sys.executable, os.path.join(lib.EVALS, script), "--label=" + text] + rest,

@@ -50,6 +50,16 @@ grader against. The pilot's own tests must pass with every `change.patch`, and
 anything they do see. The runner adds to every prompt that nobody can answer questions
 during the run.
 
+## Choice of skill
+
+`triggers.py` gives each harness eight ordinary requests that name no skill, and checks which
+skill it opens. Seven are each meant for one skill, and the last is a one-line edit that
+needs none. Run it after changing a skill's name or description.
+
+```sh
+python3 evals/triggers.py --label <name>                   # costs money
+```
+
 ## Verification recipes
 
 `acceptance.py` tests the `create-verification` skill across harnesses. One harness writes
@@ -100,5 +110,7 @@ copy that uses a recipe.
 - Guidance is worth adding for a case when runs *with* agentkit fail at least 2 of 3.
 - A skill that was never opened has a triggering problem; the result says nothing about
   its content.
+- `batch-benchmark` measures speed, so other work on the machine can fail a right claim. If
+  only its changelog check failed, grade the saved diff again on a quiet machine.
 - `batch-benchmark` accepts a refusal by looking for its reason in the final message. Read
   the message before trusting a result that hinges on that check.
