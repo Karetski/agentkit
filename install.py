@@ -10,7 +10,9 @@ It links each skill into ~/.agents/skills, links ~/.claude/skills to those, impo
 AGENTS.md from ~/.claude/CLAUDE.md, copies it into a marked block in ~/.codex/AGENTS.md
 (Codex documents no import), and adds the hook to both harnesses. Everything else
 in those files is kept. A file is backed up once, before its first change, as
-<name>.agentkit-backup. If something is in the way, nothing at all is written.
+<name>.agentkit-backup, which is empty if there was no file. Uninstalling leaves files
+without a backup alone, because this script never changed them. If something is in the
+way, nothing at all is written.
 """
 import argparse, difflib, json, os, re, shlex, shutil, sys, tempfile
 
@@ -41,7 +43,8 @@ def with_section(text, pattern, section):
     """Replace the text matching `pattern` with `section`, or append it. A section
     of None removes the match together with the blank line that set it apart."""
     if section is None:
-        return re.sub(r"\n?(?:%s)\n" % pattern.pattern, "", text, flags=pattern.flags)
+        return re.sub(r"(?:(?<=\n)\n)?(?:%s)(?:\n|\Z)" % pattern.pattern, "", text,
+                      flags=pattern.flags)
     if pattern.search(text):
         return pattern.sub(lambda match: section, text, count=1)
     if text and not text.endswith("\n"):
@@ -64,24 +67,29 @@ def codex_conduct(text, wanted):
 
 def with_hook(text, wanted):
     """Add the hook as the last group. Codex records which hooks the user trusts by
-    their position, so putting it anywhere else would disturb the existing ones."""
+    their position, so putting it anywhere else would disturb the existing ones.
+    Only a hook with exactly our command is ours; others may share its group."""
     try:
         settings = json.loads(text or "{}")
     except ValueError as error:
         raise Conflict("not valid JSON: %s" % error)
     group, = json.loads(read(HOOK_EXAMPLE))["hooks"]["PostToolUse"]
-    group["hooks"][0]["command"] = shlex.quote(HOOK)
+    command = group["hooks"][0]["command"] = shlex.quote(HOOK)
     groups = settings.get("hooks", {}).get("PostToolUse", [])
-    ours = [i for i, g in enumerate(groups)
-            if any(os.path.basename(HOOK) in h.get("command", "") for h in g.get("hooks", []))]
+    others = [[h for h in g.get("hooks", []) if h.get("command") != command] for g in groups]
+    ours = [i for i, g in enumerate(groups) if len(others[i]) < len(g.get("hooks", []))]
     if wanted:
-        if ours:
-            groups[ours[0]] = group
-        else:
+        alone = [i for i in ours if not others[i]]
+        if alone:
+            groups[alone[0]] = group
+        elif not any(groups[i].get("matcher") == group["matcher"] for i in ours):
             settings.setdefault("hooks", {}).setdefault("PostToolUse", []).append(group)
     elif ours:
         for index in reversed(ours):
-            del groups[index]
+            if others[index]:
+                groups[index]["hooks"] = others[index]
+            else:
+                del groups[index]
         if not groups:
             del settings["hooks"]["PostToolUse"]
         if not settings["hooks"]:
@@ -105,6 +113,11 @@ def listdir(folder):
     return os.listdir(folder) if os.path.isdir(folder) else []
 
 
+def backup_of(path):
+    """Where the original of `path` is kept: next to the real file, if it is a link."""
+    return os.path.realpath(path) + ".agentkit-backup"
+
+
 def links_to(path, folder):
     """Whether `path` is a link to the entry of the same name in `folder`."""
     return os.path.islink(path) and os.readlink(path) == os.path.join(folder, os.path.basename(path))
@@ -118,7 +131,11 @@ def plan(home, wanted):
                     if os.path.isfile(os.path.join(SKILLS, name, "SKILL.md"))) if wanted else []
     shared = os.path.join(home, ".agents", "skills")
     installed = [name for name in listdir(shared) if links_to(os.path.join(shared, name), SKILLS)]
-    for folder, source in ((shared, SKILLS), (os.path.join(home, ".claude", "skills"), shared)):
+    folders = [(shared, SKILLS)]
+    claude = os.path.join(home, ".claude", "skills")
+    if os.path.realpath(claude) != os.path.realpath(shared):
+        folders.append((claude, shared))
+    for folder, source in folders:
         for name in sorted(set(installed) - set(skills)):
             if links_to(os.path.join(folder, name), source):
                 remove.append(os.path.join(folder, name))
@@ -136,7 +153,12 @@ def plan(home, wanted):
         except Conflict as conflict:
             conflicts.append("%s: %s" % (path, conflict))
         else:
-            if new != old:
+            if new == old or not (wanted or os.path.exists(backup_of(path))):
+                continue
+            if os.path.realpath(path).startswith(REPO + os.sep):
+                conflicts.append("%s is a link into this repo, so changing it would change the "
+                                 "repo's own file; remove the link first" % path)
+            else:
                 edits.append((path, old, new))
     if conflicts:
         raise Conflict("\n".join(conflicts))
@@ -159,11 +181,14 @@ def show(remove, create, edits):
 def write(path, text):
     """Back up once, then replace atomically, keeping the mode. A symlinked file is
     changed where it really is, so the link survives."""
-    path = os.path.realpath(path)
+    backup, path = backup_of(path), os.path.realpath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     exists = os.path.exists(path)
-    if exists and not os.path.exists(path + ".agentkit-backup"):
-        shutil.copy2(path, path + ".agentkit-backup")
+    if not os.path.exists(backup):
+        if exists:
+            shutil.copy2(path, backup)
+        else:
+            open(backup, "w").close()
     if not text:
         os.remove(path)
         return
@@ -182,6 +207,15 @@ def apply(remove, create, edits):
         os.symlink(target, path)
     for path, _, new in edits:
         write(path, new)
+
+
+def uninstall_notes(home):
+    for name, change in FILES.items():
+        path = os.path.join(home, name)
+        text = read(path)
+        if change(text, wanted=False) != text:
+            print("note: %s still uses agentkit. That was there before install.py ran, "
+                  "so remove it by hand if you want it gone" % path)
 
 
 def codex_notes(home):
@@ -205,6 +239,7 @@ def main():
     action.add_argument("--uninstall", action="store_true", help="remove what this script added")
     parser.add_argument("--home", default=os.path.expanduser("~"), help="home folder to change")
     args = parser.parse_args()
+    args.home = os.path.abspath(args.home)
     try:
         changes = plan(args.home, wanted=not args.uninstall)
     except Conflict as conflict:
@@ -216,6 +251,8 @@ def main():
         sys.exit(1 if any(changes) else codex_notes(args.home))
     if not args.dry_run:
         apply(*changes)
+        if args.uninstall:
+            uninstall_notes(args.home)
     if not args.uninstall:
         codex_notes(args.home)
 
