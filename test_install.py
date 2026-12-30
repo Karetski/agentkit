@@ -59,6 +59,10 @@ class InstallTest(unittest.TestCase):
         return {name: text for name, text in self.snapshot().items()
                 if name != RECORD and not name.endswith(".agentkit-backup")}
 
+    def conduct_files(self):
+        return {name: self.read(name) for name in (CLAUDE_MD, CODEX_MD)
+                if os.path.exists(self.path(name))}
+
     def repo_copy(self):
         """A copy of the repo to install from, for tests that change it or could damage it."""
         copy = self.path("agentkit")
@@ -276,6 +280,34 @@ class InstallTest(unittest.TestCase):
                 self.install("--uninstall", script=os.path.join(copy, "install.py"))
                 self.assertEqual(self.snapshot(), before)
                 os.remove(self.path(name))
+
+    def test_claude_file_linked_to_the_codex_file_gets_the_conduct_once(self):
+        for text in ("Be concise.\n", None):
+            with self.subTest(text):
+                os.makedirs(self.path(".claude"), exist_ok=True)
+                os.symlink(self.path(CODEX_MD), self.path(CLAUDE_MD))
+                if text:
+                    self.write(CODEX_MD, text)
+                before = self.conduct_files()
+                self.install()
+                self.install("--check")
+                self.assertTrue(os.path.islink(self.path(CLAUDE_MD)))
+                self.assertEqual(self.read(CLAUDE_MD).count("# Working conduct"), 1)
+                self.assertNotIn("@" + REPO, self.read(CLAUDE_MD))
+                self.install("--uninstall")
+                self.assertEqual(self.conduct_files(), before)
+                os.remove(self.path(CLAUDE_MD))
+
+    def test_replacing_the_claude_file_with_a_link_leaves_nothing_to_change(self):
+        self.given_existing_files()
+        self.install()
+        os.remove(self.path(CLAUDE_MD))
+        os.symlink(self.path(CODEX_MD), self.path(CLAUDE_MD))
+        self.install()
+        self.install("--check")
+        self.assertEqual(self.read(CLAUDE_MD).count("# Working conduct"), 1)
+        self.install("--uninstall")
+        self.assertEqual(self.read(CODEX_MD), EXISTING[CODEX_MD])
 
     def test_relative_home(self):
         self.install(home=os.path.relpath(self.home))

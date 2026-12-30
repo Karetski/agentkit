@@ -27,7 +27,7 @@ python3 install.py --uninstall   # take out what it added
 | | Claude Code | Codex |
 |---|---|---|
 | Skills, linked | `~/.claude/skills/<name>`, through the Codex link | `~/.agents/skills/<name>`, to this repo |
-| Conduct | an `@`-import line in `~/.claude/CLAUDE.md` | a copy in a marked block of `~/.codex/AGENTS.md`, since Codex documents no import |
+| Conduct | an `@`-import line in `~/.claude/CLAUDE.md` | a copy in a marked block of `~/.codex/AGENTS.md`, since Codex documents no import. If `~/.claude/CLAUDE.md` links to this file, the block serves both and no import is added |
 | Hook | `~/.claude/settings.json` | `~/.codex/hooks.json`; trust it through `/hooks`, or Codex skips it |
 
 Everything else in those files is kept, and each is backed up once before its first

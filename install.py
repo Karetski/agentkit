@@ -8,7 +8,8 @@
 
 It links each skill into ~/.agents/skills, links ~/.claude/skills to those, imports
 AGENTS.md from ~/.claude/CLAUDE.md, copies it into a marked block in ~/.codex/AGENTS.md
-(Codex documents no import), and adds the hook to both harnesses. Everything else
+(Codex documents no import), and adds the hook to both harnesses. If CLAUDE.md is a link
+to that Codex file, the block serves both, and no import is added. Everything else
 in those files is kept. A file is backed up once, before its first change, as
 <name>.agentkit-backup, which is empty if there was no file. What was added is recorded in
 ~/.agents/agentkit-installed.json, and uninstalling takes out only that: a link, import or
@@ -179,6 +180,10 @@ def plan(home, wanted):
                 conflicts.append("%s already exists and is not this repo's skill" % path)
     for name, change in FILES.items():
         path = os.path.join(home, name)
+        if change is claude_conduct and os.path.realpath(path) == os.path.realpath(
+                os.path.join(home, ".codex", "AGENTS.md")):
+            files.discard(name)
+            continue
         old = read(path)
         try:
             if change is with_hook and name in files:
