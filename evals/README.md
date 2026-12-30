@@ -65,6 +65,12 @@ way. If `crash-recovery` is missed, change the skill, never the recipe, and then
 fault that the change was not written for. `processes_left` misses processes in the
 agent's own process group, so run the saved recipe by hand to check its cleanup.
 
+`--project <repo>` tests another project instead of courier: its last commit is copied, and
+each `--change <patch>` adds a copy with that fault. Patches are kept in `projects/`. If
+the project links `.claude/skills` to `.agents/skills`, Claude Code cannot install the recipe it
+writes. Then copy it by hand, unedited, from the run's saved `tmp/` folder to
+`app/.agents/skills/verify` before the `use` step.
+
 Courier has three real bugs that were not planted; [RESULTS.md](RESULTS.md) describes them.
 They stay, so that new results can be compared with the old ones. A recipe that reports
 one of them on the clean copy is right, not a false failure.

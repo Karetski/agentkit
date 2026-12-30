@@ -1,0 +1,8 @@
+--- a/tools/ledger.py
++++ b/tools/ledger.py
+@@ -194,4 +194,4 @@ def main(argv: list[str]) -> int:
+ 
+ 
+ if __name__ == "__main__":
+-    sys.exit(main(sys.argv))
++    main(sys.argv)
